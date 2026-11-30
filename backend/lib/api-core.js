@@ -218,11 +218,12 @@ async function readJson(url) {
   }
 }
 
-async function resolveVerified(uid, channelId, claimed) {
-  if (!channelId) return !!claimed;
+async function resolveVerified(uid, channelId) {
+  // Never trust a client-supplied "verified" flag on its own: require a
+  // channel record that belongs to the claimed account.
+  if (!uid || !channelId) return false;
   const ch = await readJson(`${databaseUrl()}/pixeltube/channels/${encodeURIComponent(channelId)}.json`);
-  if (!ch) return !!claimed;
-  return ch.ownerUid === uid ? !!ch.verified : !!claimed;
+  return !!(ch && ch.ownerUid === uid && ch.verified);
 }
 
 async function quotaUsage(uid) {
@@ -247,9 +248,9 @@ async function quotaUsage(uid) {
   return { used, weeklyUsed, resetAt };
 }
 
-async function enforceUploadQuota({ uid, channelId, size, verified }) {
+async function enforceUploadQuota({ uid, channelId, size }) {
   if (!uid || !size) return null;
-  const isVerified = await resolveVerified(uid, channelId, verified);
+  const isVerified = await resolveVerified(uid, channelId);
   const limit = isVerified ? 10 * GB : 5 * GB;
   const weekly = isVerified ? 0 : 5 * GB;
   const usage = await quotaUsage(uid);
@@ -287,9 +288,8 @@ async function uploadsInit(request) {
   const size = Math.max(0, Number(body?.size) || 0);
   const uid = String(body?.uid || '').slice(0, 128);
   const channelId = String(body?.channelId || '').slice(0, 128);
-  const verified = !!body?.verified;
 
-  const quotaError = await enforceUploadQuota({ uid, channelId, size, verified });
+  const quotaError = await enforceUploadQuota({ uid, channelId, size });
   if (quotaError) return json(request, quotaError, 413);
 
   const createRes = await fetch(`${BUNNY_API}/library/${b.libraryId}/videos`, {
