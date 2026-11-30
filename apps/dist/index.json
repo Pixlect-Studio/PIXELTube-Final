@@ -1,6 +1,6 @@
 {
   "version": "1.2.0",
-  "built": "2026-11-30T13:04:16Z",
+  "built": "2026-11-30T13:08:06Z",
   "platforms": {
     "windows": {
       "label": "Windows installer",
@@ -27,8 +27,8 @@
       "label": "macOS",
       "file": "PIXELTube-macOS.zip",
       "kind": "zip",
-      "size": 691404,
-      "sha256": "9312b9eab8a6c341f76367a51f01318556eb0fdd17d2c3245fd35f6a37f81556"
+      "size": 691455,
+      "sha256": "ca7fd0641c08c4f15d9dbba4280a4fa0e4ce046d8e638b8efb23c151b6082180"
     },
     "linux": {
       "label": "Linux",

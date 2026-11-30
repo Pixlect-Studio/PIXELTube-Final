@@ -10,8 +10,9 @@ free ~40 MB install from python.org).
 3. If macOS blocks it, open **System Settings → Privacy & Security** and click
    **Open Anyway** (or right-click the file → **Open**).
 
-The launcher serves the bundled `www` folder locally and opens PIXELTube in Chrome,
-Edge, Brave, or your default browser.
+The launcher opens <https://www.pixeltube.pixlect-studios.com> in Chrome, Edge,
+Brave, or your default browser. The bundled `www` folder is only used if you run
+`pixeltube_app.py --root www` yourself.
 
 ### Build a real .app
 

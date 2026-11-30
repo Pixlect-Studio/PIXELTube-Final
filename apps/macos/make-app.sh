@@ -18,8 +18,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundleName</key><string>PIXELTube</string>
   <key>CFBundleDisplayName</key><string>PIXELTube</string>
   <key>CFBundleIdentifier</key><string>studio.pixlect.pixeltube</string>
-  <key>CFBundleVersion</key><string>1.1.0</string>
-  <key>CFBundleShortVersionString</key><string>1.1.0</string>
+  <key>CFBundleVersion</key><string>1.2.0</string>
+  <key>CFBundleShortVersionString</key><string>1.2.0</string>
   <key>CFBundleExecutable</key><string>PIXELTube</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>LSMinimumSystemVersion</key><string>11.0</string>
@@ -31,7 +31,7 @@ PLIST
 cat > "$APP/Contents/MacOS/PIXELTube" <<'LAUNCH'
 #!/bin/bash
 HERE="$(cd "$(dirname "$0")/../Resources" && pwd)"
-exec /usr/bin/env python3 "$HERE/pixeltube_app.py" --root "$HERE/www"
+exec /usr/bin/env python3 "$HERE/pixeltube_app.py" --live
 LAUNCH
 chmod +x "$APP/Contents/MacOS/PIXELTube"
 
