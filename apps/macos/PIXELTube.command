@@ -13,4 +13,4 @@ if [ -z "$PYTHON" ]; then
   exit 1
 fi
 
-exec "$PYTHON" ./pixeltube_app.py --root ./www
+exec "$PYTHON" ./pixeltube_app.py --live

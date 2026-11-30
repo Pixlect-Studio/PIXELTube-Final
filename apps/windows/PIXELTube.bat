@@ -27,6 +27,6 @@ if not exist "%PY%" (
 )
 
 :launch
-"%PY%" "%~dp0pixeltube_app.py" --root "%~dp0www" %*
+"%PY%" "%~dp0pixeltube_app.py" --live %*
 if errorlevel 1 pause
 endlocal

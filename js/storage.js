@@ -20,15 +20,166 @@
    ============================================================ */
 import { loadEnv, getEnv, apiBase } from './env.js';
 
-export const BASE_UPLOAD_BYTES      = 200 * 1024 * 1024;   // 200 MiB — standard accounts
-export const VERIFIED_UPLOAD_BYTES  = 500 * 1024 * 1024;   // 500 MiB — verified channels
-export const MAX_LONG_UPLOAD_BYTES  = BASE_UPLOAD_BYTES;   // kept for older imports
-export const MAX_MINI_UPLOAD_BYTES  = BASE_UPLOAD_BYTES;
-export const FALLBACK_MAX_BYTES     = VERIFIED_UPLOAD_BYTES; // base64 fallback ceiling follows the top tier
+/* ------------------------------------------------------------
+   Upload plans
 
-// Returns the byte limit for a channel. Verified channels get 500 MB.
+   Standard channels: 5 GB stored, 5 GB per rolling 7 days.
+   Verified channels: 10 GB stored, no weekly cap.
+   The quota ledger lives at pixeltube/quotas/<uid>/uploads/<vid>
+   so usage survives reloads and follows the account, not a device.
+   ------------------------------------------------------------ */
+export const GB = 1024 * 1024 * 1024;
+export const STANDARD_STORAGE_BYTES = 5 * GB;
+export const VERIFIED_STORAGE_BYTES = 10 * GB;
+export const STANDARD_WEEKLY_BYTES  = 5 * GB;
+export const QUOTA_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+
+export const BASE_UPLOAD_BYTES      = STANDARD_STORAGE_BYTES; // kept for older imports
+export const VERIFIED_UPLOAD_BYTES  = VERIFIED_STORAGE_BYTES;
+export const MAX_LONG_UPLOAD_BYTES  = STANDARD_STORAGE_BYTES;
+export const MAX_MINI_UPLOAD_BYTES  = STANDARD_STORAGE_BYTES;
+export const FALLBACK_MAX_BYTES     = 500 * 1024 * 1024; // base64 fallback ceiling
+
+export function quotaPlan(channel) {
+  const verified = !!(channel && channel.verified);
+  return {
+    verified,
+    name: verified ? 'Verified' : 'Standard',
+    storageBytes: verified ? VERIFIED_STORAGE_BYTES : STANDARD_STORAGE_BYTES,
+    weeklyBytes: verified ? 0 : STANDARD_WEEKLY_BYTES
+  };
+}
+
+/** Total storage allowance for a channel. */
 export function uploadLimitBytes(channel) {
-  return (channel && channel.verified) ? VERIFIED_UPLOAD_BYTES : BASE_UPLOAD_BYTES;
+  return quotaPlan(channel).storageBytes;
+}
+
+/** Weekly upload allowance (0 = no weekly cap). */
+export function weeklyLimitBytes(channel) {
+  return quotaPlan(channel).weeklyBytes;
+}
+
+function resetLabel(ts) {
+  try {
+    return new Date(ts).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  } catch (_) { return 'soon'; }
+}
+
+function quotaNode(ctx, uid) {
+  return `pixeltube/quotas/${uid}/uploads`;
+}
+
+/** Read the account's quota ledger and combine it with older videos
+    that were published before byte sizes were recorded. */
+export async function readQuota(ctx, channel) {
+  const plan = quotaPlan(channel);
+  const uid = ctx?.PIXLECT?.user?.uid || '';
+  const now = Date.now();
+  const out = {
+    ...plan,
+    used: 0,
+    weeklyUsed: 0,
+    remaining: plan.storageBytes,
+    weeklyRemaining: plan.weeklyBytes || Infinity,
+    resetAt: 0,
+    entries: 0
+  };
+  if (!uid || !ctx?.db || !ctx?.ref || !ctx?.get) return out;
+
+  const entries = {};
+  try {
+    const snap = await ctx.get(ctx.ref(ctx.db, quotaNode(ctx, uid)));
+    const data = snap.val() || {};
+    for (const [id, entry] of Object.entries(data)) {
+      if (entry && typeof entry === 'object') entries[id] = entry;
+    }
+  } catch (err) {
+    console.warn('[storage] quota read failed:', err?.message || err);
+  }
+
+  const add = (bytes, at) => {
+    const b = Math.max(0, Number(bytes) || 0);
+    if (!b) return;
+    out.used += b;
+    out.entries += 1;
+    if (at > now - QUOTA_WINDOW_MS) {
+      out.weeklyUsed += b;
+      const expires = at + QUOTA_WINDOW_MS;
+      out.resetAt = out.resetAt ? Math.min(out.resetAt, expires) : expires;
+    }
+  };
+
+  for (const entry of Object.values(entries)) add(entry.bytes, Number(entry.at) || 0);
+
+  // Videos from before quota tracking: count them once, as long as they
+  // have a recorded byte size and no ledger entry of their own.
+  const videos = Object.values(ctx.state?.videos || {});
+  for (const v of videos) {
+    if (!v || v.createdBy !== uid || entries[v.id]) continue;
+    add(v.bytes, Number(v.createdAt) || 0);
+  }
+
+  out.remaining = Math.max(0, plan.storageBytes - out.used);
+  out.weeklyRemaining = plan.weeklyBytes ? Math.max(0, plan.weeklyBytes - out.weeklyUsed) : Infinity;
+  return out;
+}
+
+/** Synchronous policy check used by the form and again before upload. */
+export function checkQuota(quota, bytes) {
+  if (!quota) return { ok: true };
+  const size = Math.max(0, Number(bytes) || 0);
+  if (size > quota.storageBytes) {
+    return {
+      ok: false,
+      code: 'storage_limit',
+      message: `${quota.name} channels can store ${quota.storageBytes / GB} GB. This file is ${(size / GB).toFixed(2)} GB.`
+    };
+  }
+  if (size > quota.remaining) {
+    return {
+      ok: false,
+      code: 'storage_limit',
+      message: `Not enough space: ${(quota.used / GB).toFixed(2)} GB of ${quota.storageBytes / GB} GB used, ${(quota.remaining / GB).toFixed(2)} GB left. ` +
+        (quota.verified ? 'Delete a video to free space.' : 'Delete a video or upgrade to Verified (10 GB).')
+    };
+  }
+  if (!quota.verified && size > quota.weeklyRemaining) {
+    return {
+      ok: false,
+      code: 'weekly_limit',
+      message: `Weekly limit reached: standard channels upload 5 GB every 7 days. ${(quota.weeklyRemaining / GB).toFixed(2)} GB left${quota.resetAt ? ' until ' + resetLabel(quota.resetAt) : ''}.`
+    };
+  }
+  return { ok: true };
+}
+
+/** Record a successful upload in the account ledger. */
+export async function recordUsage(ctx, vid, bytes, channel) {
+  const uid = ctx?.PIXLECT?.user?.uid || '';
+  const size = Math.max(0, Number(bytes) || 0);
+  if (!uid || !size || !ctx?.db || !ctx?.ref || !ctx?.set) return;
+  try {
+    await ctx.set(ctx.ref(ctx.db, `${quotaNode(ctx, uid)}/${vid}`), {
+      bytes: size,
+      at: Date.now(),
+      channelId: channel?.id || '',
+      verified: !!channel?.verified
+    });
+  } catch (err) {
+    console.warn('[storage] quota record failed:', err?.message || err);
+  }
+}
+
+/** Remove a deleted video from the ledger. */
+export async function removeUsage(ctx, vid, ownerUid) {
+  const uid = ownerUid || ctx?.PIXLECT?.user?.uid || '';
+  if (!uid || !ctx?.db || !ctx?.ref || !ctx?.remove) return;
+  try {
+    await ctx.remove(ctx.ref(ctx.db, `${quotaNode(ctx, uid)}/${vid}`));
+  } catch (err) {
+    console.warn('[storage] quota cleanup failed:', err?.message || err);
+  }
 }
 let BUNNY_LIBRARY_ID = '';
 let BUNNY_API_KEY    = '';
@@ -125,15 +276,21 @@ async function bunnyCreateVideo(title) {
 /* Backend upload init — dual-end path.
    The backend creates the Bunny video and signs the tus payload with
    the API key held in backend/data.env. The browser never sees it. */
-async function backendInitUpload(title) {
+async function backendInitUpload(title, meta = {}) {
   const res = await fetch(apiBase() + '/api/uploads/init', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ title })
+    body: JSON.stringify({ title, ...meta })
   });
   if (!res.ok) {
     const txt = await res.text().catch(() => '');
-    throw new Error(`Backend upload init failed (${res.status}): ${txt.slice(0, 200)}`);
+    let friendly = '';
+    let code = '';
+    try { const body = JSON.parse(txt); friendly = body?.error || ''; code = body?.code || ''; } catch (_) {}
+    const error = new Error(friendly || `Backend upload init failed (${res.status}): ${txt.slice(0, 200)}`);
+    error.code = code || (res.status === 413 ? 'storage_limit' : '');
+    error.status = res.status;
+    throw error;
   }
   const data = await res.json();
   if (!data.videoId || !data.signature) {
@@ -154,13 +311,15 @@ async function hasUploadBackend() {
   return backendProbe;
 }
 
-async function bunnyUpload(file, title, onProgress) {
+async function bunnyUpload(file, title, onProgress, meta = {}) {
   // Prefer the backend (key stays server-side); fall back to a locally
   // configured key only when no backend is reachable.
   let init = null;
   try {
-    init = await backendInitUpload(title);
+    init = await backendInitUpload(title, meta);
   } catch (backendErr) {
+    // Never route around a quota rejection through the legacy local key.
+    if (backendErr?.status === 413 || backendErr?.code === 'storage_limit' || backendErr?.code === 'weekly_limit') throw backendErr;
     if (!(BUNNY_LIBRARY_ID && BUNNY_API_KEY)) throw backendErr;
     console.warn('[storage] backend init unavailable, using legacy local key:', backendErr?.message);
     init = await bunnyCreateVideo(title);
@@ -297,8 +456,13 @@ export async function uploadVideo(ctx, file, vid, kind, onProgress) {
     .find(c => c && c.ownerUid === uid);
   const maxBytes = uploadLimitBytes(channel);
   if (file.size > maxBytes) {
-    throw new Error(`${kind === 'mini' ? 'Mini' : 'Long'} uploads are limited to ${Math.round(maxBytes / 1024 / 1024)} MB for ${channel?.verified ? 'verified' : 'non-verified'} channels.`);
+    throw new Error(`${kind === 'mini' ? 'Mini' : 'Long'} uploads are limited to ${maxBytes / GB} GB for ${channel?.verified ? 'verified' : 'standard'} channels.`);
   }
+
+  // Account-wide storage + weekly allowance, checked before any bytes move.
+  const quota = await readQuota(ctx, channel);
+  const verdict = checkQuota(quota, file.size);
+  if (!verdict.ok) throw new Error(verdict.message);
 
   await ensureEnv();
   refreshCapabilities();
@@ -308,7 +472,12 @@ export async function uploadVideo(ctx, file, vid, kind, onProgress) {
   const backendReady = await hasUploadBackend();
   if ((BUNNY_LIBRARY_ID && BUNNY_API_KEY && BUNNY_CDN_HOST) || backendReady) {
     try {
-      const videoId = await bunnyUpload(file, title, onProgress);
+      const videoId = await bunnyUpload(file, title, onProgress, {
+        size: file.size,
+        uid,
+        verified: !!channel?.verified,
+        channelId: cid || channel?.id || ''
+      });
       return { storedSrc: videoId, srcBackend: 'bunny' };
     } catch (e) {
       console.warn('[storage] Bunny upload failed, falling back to Firebase:', e?.message);

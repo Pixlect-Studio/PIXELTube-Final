@@ -8,7 +8,9 @@ default browser. Standard library only: no pip install required.
 Usage:
     python pixeltube_app.py [--root www] [--port 0] [--no-window]
                             [--browser /path/to/chrome]
+    python pixeltube_app.py --live [--url https://www.pixeltube.pixlect-studios.com]
 
+In --live mode no local server starts: the app window opens the live site.
 The server binds to the loopback interface only, so nothing is exposed
 to the local network.
 """
@@ -26,7 +28,8 @@ import webbrowser
 from pathlib import Path
 
 APP_NAME = "PIXELTube"
-VERSION = "1.1.0"
+VERSION = "1.2.0"
+HOME_URL = "https://www.pixeltube.pixlect-studios.com"
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -144,8 +147,19 @@ def main(argv=None) -> int:
     parser.add_argument("--port", type=int, default=0, help="fixed port (default: pick a free one)")
     parser.add_argument("--browser", default=None, help="path to Chrome/Edge/Chromium")
     parser.add_argument("--no-window", action="store_true", help="serve only, do not open a browser")
+    parser.add_argument("--live", action="store_true", help="open the live site instead of serving bundled files")
+    parser.add_argument("--url", default=HOME_URL, help="live site URL (default: %s)" % HOME_URL)
     parser.add_argument("--version", action="version", version=APP_NAME + " " + VERSION)
     args = parser.parse_args(argv)
+
+    if args.live:
+        url = args.url or HOME_URL
+        if not args.no_window:
+            print("  %s %s" % (APP_NAME, VERSION))
+            print("  Opening: %s" % url)
+            if not open_window(url, args.browser):
+                print("[pixeltube] Opened in your default browser. For the app window, install Chrome or Edge.")
+        return 0
 
     root = Path(args.root).expanduser().resolve() if args.root else Path(__file__).resolve().parent / "www"
     if not (root / "index.html").is_file():

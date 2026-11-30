@@ -6,8 +6,25 @@
    the PWA without leaving the page.
    ============================================================ */
 
+/* Every package is served from the production domain. The desktop and
+   Android shells also open the live site there, so sign-in, uploads and
+   the latest feed are always the same PIXELTube. */
+const SITE_URL = 'https://www.pixeltube.pixlect-studios.com';
+
 const PLATFORM_DOWNLOADS = {
-  windows: { file: 'PIXELTube-Windows.zip', label: 'Windows', runtime: 'Embedded Python', note: 'Ships its own Python runtime. No admin rights, no Python install needed.' },
+  windows: {
+    file: 'PIXELTube-Setup.exe',
+    label: 'Windows',
+    runtime: 'Installer',
+    note: 'One-click installer: adds PIXELTube to the Start menu and opens the live site in its own window.',
+    alt: { file: 'PIXELTube-Windows.zip', key: 'windowsZip', label: 'Portable .zip' }
+  },
+  android: {
+    file: 'PIXELTube.apk',
+    label: 'Android',
+    runtime: 'APK',
+    note: 'Native app shell around www.pixeltube.pixlect-studios.com. Install the APK and sign in as usual.'
+  },
   macos: { file: 'PIXELTube-macOS.zip', label: 'macOS', runtime: 'Python 3', note: 'Universal launcher plus a helper that builds a real PIXELTube.app bundle.' },
   linux: { file: 'PIXELTube-Linux.zip', label: 'Linux', runtime: 'Python 3', note: 'Install script drops a menu entry and an app icon in your local share folder.' },
   pwa: { file: null, label: 'ChromeOS / Chrome', runtime: 'PWA', note: 'Install straight from the browser. Works offline once installed.' }
@@ -20,9 +37,16 @@ const STEPS = {
     'On ChromeOS the app appears in the launcher and the shelf — it keeps working offline.'
   ],
   windows: [
-    'Download the ZIP and right-click → Extract All.',
-    'Open the PIXELTube folder and double-click PIXELTube.bat.',
-    'The first launch downloads a private Python runtime (~11 MB) into %LOCALAPPDATA%\\PIXELTube. After that it starts instantly, even offline.'
+    'Run PIXELTube-Setup.exe. If SmartScreen appears, choose More info → Run anyway (the build is not code-signed).',
+    'The installer copies the app to %LOCALAPPDATA%\\PIXELTube and creates Start menu + desktop shortcuts.',
+    'Launch PIXELTube from the shortcut. It opens www.pixeltube.pixlect-studios.com in a chrome-less window; the PWA cache keeps it usable offline.',
+    'Prefer no installer? Grab the portable .zip, extract it, and run PIXELTube.bat.'
+  ],
+  android: [
+    'Download PIXELTube.apk and tap it in your Downloads/notification shade.',
+    'Allow "Install unknown apps" for the browser or Files app when Android asks.',
+    'Open PIXELTube and sign in. The app wraps www.pixeltube.pixlect-studios.com with a WebView, so it updates itself.',
+    'Prefer the Play-style route? Chrome menu ⋮ → Add to Home screen installs the same site as a PWA.'
   ],
   macos: [
     'Download the ZIP and double-click it to unpack.',
@@ -128,6 +152,9 @@ function platformIcon(key) {
   if (key === 'linux') {
     return `<svg ${common}><path d="M12 2c-2.2 0-3.5 1.8-3.5 3.9 0 1.4.4 2.4.4 3.5 0 1.2-1.2 2-1.8 3.4-.5 1.1-.1 2 .5 2.4-.9 1-.9 2.6.6 3.3 1 .5 2.2.7 3.8.7s2.8-.2 3.8-.7c1.5-.7 1.5-2.3.6-3.3.6-.4 1-1.3.5-2.4-.6-1.4-1.8-2.2-1.8-3.4 0-1.1.4-2.1.4-3.5C15.5 3.8 14.2 2 12 2zm-1.4 3.2c.4 0 .7.4.7.9s-.3.9-.7.9-.7-.4-.7-.9.3-.9.7-.9zm2.8 0c.4 0 .7.4.7.9s-.3.9-.7.9-.7-.4-.7-.9.3-.9.7-.9zM12 8.1c.9 0 1.9.5 1.9.9 0 .5-1 1.3-1.9 1.3s-1.9-.8-1.9-1.3c0-.4 1-.9 1.9-.9z"/></svg>`;
   }
+  if (key === 'android') {
+    return `<svg ${common}><path d="M7.2 8.5h9.6c.6 0 1 .4 1 1v6.4c0 .8-.7 1.5-1.5 1.5h-.8v2.1a1.2 1.2 0 0 1-2.4 0v-2.1h-3.4v2.1a1.2 1.2 0 0 1-2.4 0v-2.1h-.8c-.8 0-1.5-.7-1.5-1.5V9.5c0-.6.4-1 1-1zm-2.3.1c.6 0 1 .4 1 1v4.1a1 1 0 0 1-2 0V9.6c0-.6.4-1 1-1zm14.2 0c.6 0 1 .4 1 1v4.1a1 1 0 0 1-2 0V9.6c0-.6.4-1 1-1zM8.6 3.2l1.2-1.2.6.6-1.2 1.2a5.4 5.4 0 0 1 5.6 0L13.6 2.6l.6-.6 1.2 1.2a4.9 4.9 0 0 1 2.2 3.8H6.4c.1-1.6.9-3 2.2-3.8zM9.5 5a.7.7 0 1 0 0-1.4.7.7 0 0 0 0 1.4zm5 0a.7.7 0 1 0 0-1.4.7.7 0 0 0 0 1.4z"/></svg>`;
+  }
   if (key === 'tv') {
     return `<svg ${common}><path d="M3 4h18a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-7v2h3v2H7v-2h3v-2H3a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm0 2v10h18V6z"/></svg>`;
   }
@@ -140,11 +167,15 @@ function platformIcon(key) {
 function card(key, extraClass) {
   const data = PLATFORM_DOWNLOADS[key];
   const steps = STEPS[key] || [];
+  const ext = data.file ? data.file.split('.').pop() : '';
   const download = data.file
-    ? `<a class="btn-primary dl-download" href="./apps/dist/${data.file}" download>
+    ? `<a class="btn-primary dl-download" href="${SITE_URL}/apps/dist/${data.file}" download>
          <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M12 3a1 1 0 0 1 1 1v8.6l3.3-3.3 1.4 1.4-5.7 5.7-5.7-5.7 1.4-1.4L11 12.6V4a1 1 0 0 1 1-1zM4 19h16v2H4z"/></svg>
-         Download .zip <span class="dl-size" data-size="${key}"></span>
+         Download .${ext} <span class="dl-size" data-size="${key}"></span>
        </a>`
+    : '';
+  const alt = data.alt
+    ? `<a class="btn-secondary dl-download" href="${SITE_URL}/apps/dist/${data.alt.file}" download>${data.alt.label} <span class="dl-size" data-size="${data.alt.key}"></span></a>`
     : '';
   return `<article class="dl-card ${extraClass || ''}" data-platform="${key}">
     <span class="dl-ico">${platformIcon(key)}</span>
@@ -152,7 +183,7 @@ function card(key, extraClass) {
       <h3>${data.label} <span class="dl-tag">${data.runtime}</span>${key === 'pwa' ? '<span class="dl-tag dl-tag-soft">Recommended</span>' : ''}</h3>
       <p>${data.note}</p>
       <div class="dl-actions">
-        ${key === 'pwa' ? `<button class="btn-primary dl-download" id="dlPwaInstall" type="button">Install from the browser</button>` : download}
+        ${key === 'pwa' ? `<button class="btn-primary dl-download" id="dlPwaInstall" type="button">Install from the browser</button>` : download + alt}
         <details class="dl-steps"><summary>Setup steps</summary><ol>${steps.map((s) => '<li>' + s + '</li>').join('')}</ol></details>
       </div>
     </div>
@@ -167,7 +198,7 @@ function moreCard() {
       <p>Anywhere Chrome, Edge, or Safari runs, PIXELTube can be added to the home screen or dock.</p>
       <div class="dl-actions">
         <details class="dl-steps"><summary>Android, iPhone, Fire TV &amp; smart TVs</summary><ol>
-          <li><b>Android:</b> Chrome menu ⋮ → Add to Home screen → Install.</li>
+          <li><b>Android:</b> grab the APK above, or use Chrome menu ⋮ → Add to Home screen for the PWA.</li>
           <li><b>iPhone / iPad:</b> Safari → Share → Add to Home Screen.</li>
           <li><b>Fire TV / smart TV:</b> open the site in Silk or the TV browser, then add it to the home row. Casting from your phone also works.</li>
           <li><b>Chromebook (Linux):</b> use the Linux package in a Crostini container.</li>
@@ -191,13 +222,14 @@ export function openDownloadApp() {
           <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z"/></svg>
         </button>
         <h2>Download PIXELTube</h2>
-        <p class="lede">Pick your platform. Every build runs the same PIXELTube you see here, and every one of them keeps the Arcade playable without Wi-Fi.</p>
+        <p class="lede">Pick your platform. Every build opens the same live PIXELTube at <b>www.pixeltube.pixlect-studios.com</b>, and the Arcade stays playable without Wi-Fi.</p>
 
         <div class="dl-detected">Detected: <b>${platformName(detected)}</b>${suggestion === 'pwa' ? ' — the PWA is the fastest route.' : ' — highlighted below.'}</div>
 
         <div class="dl-grid">
           ${card('pwa', suggestion === 'pwa' ? 'is-suggested' : '')}
           ${card('windows', suggestion === 'windows' ? 'is-suggested' : '')}
+          ${card('android', suggestion === 'android' ? 'is-suggested' : '')}
           ${card('macos', suggestion === 'macos' ? 'is-suggested' : '')}
           ${card('linux', suggestion === 'linux' ? 'is-suggested' : '')}
         </div>
@@ -205,7 +237,7 @@ export function openDownloadApp() {
         ${moreCard()}
 
         <p class="dl-status" id="dlPwaStatus">Install the web app for an offline-capable window, or grab a desktop build for a double-click launch.</p>
-        <p class="dl-foot">Desktop builds are tiny launchers: they serve the bundled app on 127.0.0.1 and open a chrome-less window. Source is in <a href="./apps/README.md" target="_blank" rel="noopener">apps/</a>; the web app is always available at this address.</p>
+        <p class="dl-foot">Downloads come from <b>www.pixeltube.pixlect-studios.com</b>. The Windows and Android builds open that same address in an app window / WebView, so they always run the current site. Source is in <a href="./apps/README.md" target="_blank" rel="noopener">apps/</a>.</p>
       </div>
     </div>
   </div>`;
@@ -232,7 +264,9 @@ export function openDownloadApp() {
       const files = data.platforms || {};
       root.querySelectorAll('[data-size]').forEach((node) => {
         const info = files[node.dataset.size];
-        if (info && info.size) node.textContent = '· ' + (info.size / 1048576).toFixed(1) + ' MB';
+        if (!info || !info.size) return;
+        const mb = info.size / 1048576;
+        node.textContent = '· ' + (mb >= 0.1 ? mb.toFixed(1) + ' MB' : Math.max(1, Math.round(info.size / 1024)) + ' KB');
       });
       const versionNode = root.querySelector('.dl-detected');
       if (versionNode && data.version) {

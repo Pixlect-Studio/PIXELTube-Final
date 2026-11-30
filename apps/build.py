@@ -24,7 +24,7 @@ from pathlib import Path
 APPS = Path(__file__).resolve().parent
 ROOT = APPS.parent
 DIST = APPS / "dist"
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 
 WEB_FILES = [
     "index.html",
@@ -114,14 +114,26 @@ def build_zip(key: str, spec: dict) -> Path:
         return target
 
 
+INDEX_PLATFORMS = {
+    "windows": ("Windows installer", "PIXELTube-Setup.exe", "installer"),
+    "windowsZip": ("Windows portable", "PIXELTube-Windows.zip", "zip"),
+    "android": ("Android", "PIXELTube.apk", "apk"),
+    "macos": ("macOS", "PIXELTube-macOS.zip", "zip"),
+    "linux": ("Linux", "PIXELTube-Linux.zip", "zip"),
+}
+
+
 def write_index() -> dict:
     platforms = {}
-    for key, spec in PACKAGES.items():
-        target = DIST / spec["zip"]
+    for key, (label, filename, kind) in INDEX_PLATFORMS.items():
+        target = DIST / filename
+        if not target.is_file():
+            continue
         data = target.read_bytes()
         platforms[key] = {
-            "label": spec["label"],
-            "file": spec["zip"],
+            "label": label,
+            "file": filename,
+            "kind": kind,
             "size": len(data),
             "sha256": hashlib.sha256(data).hexdigest(),
         }
@@ -155,10 +167,16 @@ def main() -> int:
     for key, spec in PACKAGES.items():
         target = build_zip(key, spec)
         print("  %-8s %-26s %7.1f MB" % (key, target.name, target.stat().st_size / 1048576))
+    for extra in ("PIXELTube-Setup.exe", "PIXELTube.apk"):
+        target = DIST / extra
+        if target.is_file():
+            print("  %-8s %-26s %7.1f MB" % ("binary", target.name, target.stat().st_size / 1048576))
+        else:
+            print("  skipped  %-26s (not built)" % extra)
     payload = write_index()
     print("  index.json written (%d platforms)" % len(payload["platforms"]))
     print()
-    print("Download links: /apps/dist/<file>.zip")
+    print("Download links: /apps/dist/<file>")
     return 0
 
 

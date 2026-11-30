@@ -11,7 +11,7 @@ import {
   hasSearchHistory
 } from './helpers.js';
 
-import * as storage from './storage.js';
+import * as storage from './storage.js?v=105';
 import { promptCreateChannel, promptEditChannel } from './channel.js';
 import {
   offlineDownloads, isOfflineDownloaded, saveOfflineVideo,
@@ -29,7 +29,7 @@ import { viewStudio } from './studio.js';
 import { viewPrivacy, viewTerms, viewGuidelines } from './legal.js';
 import { viewArcade, initArcade } from './arcade.js?v=102';
 import { viewAI, initAI } from './ai.js?v=101';
-import './apps.js?v=102';
+import './apps.js?v=104';
 
 /* ============================================================
    FIREBASE CONFIGS
@@ -974,6 +974,7 @@ async function createVideo(payload) {
     thumb: payload.thumb || '', dur: payload.dur || '0:00',
     views: 0, likes: 0, dislikes: 0, desc: payload.desc || '',
     createdAt: Date.now(), createdBy: PIXLECT.user.uid, srcBackend,
+    bytes: Number(payload.file?.size || 0),
     ...(String(ch.publishingMode || 'FREE').toUpperCase() === 'REVIEW' ? { reviewStatus: 'pending', reviewSubmittedAt: Date.now() } : {})
   };
 
@@ -983,6 +984,7 @@ async function createVideo(payload) {
       if (srcBackend !== 'firebase' && srcBackend !== 'firebase-backup') {
         await set(ref(db, `pixeltube/videoSrc/${vid}`), storedSrc);
       }
+      await storage.recordUsage(CTX, vid, payload.file?.size || 0, ch);
       statsLogEvent('upload', { vid, kind, channelId: cid });
       if (meta.reviewStatus === 'pending') toast('Upload saved privately and sent to the review queue.');
       return vid;
@@ -1011,6 +1013,7 @@ async function deleteVideo(vid) {
     try {
       await storage.deleteVideoSource(CTX, vid);
       await remove(ref(db, `pixeltube/videos/${vid}`));
+      await storage.removeUsage(CTX, vid, v.createdBy);
     } catch (e) { toast('Could not delete'); }
   } else if (localDB) {
     delete localDB.videos[vid];
@@ -1926,7 +1929,7 @@ function viewCreate() {
   const ch = myChannel();
   const channelOptions = channels.map(c => `<option value="${esc(c.id)}"${c.id === ch.id ? ' selected' : ''}>${esc(c.name)}</option>`).join('');
 
-  return `<div class="form-wrap"><h1>Upload to PIXELTube</h1><p class="lede">Publishing to <b>${esc(ch.name)}</b>. By uploading, you agree to our <a href="#/guidelines" style="color:var(--accent)">Community Guidelines</a>.</p><form id="createForm" autocomplete="off">${channels.length > 1 ? `<div class="field"><label for="f-channel">Publish as *</label><select id="f-channel">${channelOptions}</select></div>` : ''}<div class="field"><label for="f-title">Title *</label><input id="f-title" type="text" maxlength="120" required placeholder="What's your video called?" /></div><div class="field"><label>Video source *</label><div class="source-tabs"><button type="button" class="source-tab active" data-source="upload">📁 Upload file</button><button type="button" class="source-tab" data-source="url">🔗 Paste URL</button></div><div id="paneUpload"><div class="dropzone" id="dropzone"><input type="file" id="f-file" accept="video/mp4,video/webm,video/quicktime" /><div id="dropzoneEmpty"><div class="dz-icon">⬆️</div><div class="dz-title">Click to choose or drop a video</div><div class="dz-sub">MP4, WebM, or MOV — Longs and Minis up to 200 MB (500 MB for verified channels)</div></div><div id="dropzoneFile" class="dz-file" style="display:none"><div style="font-size:30px">🎬</div><div style="min-width:0;text-align:left"><div class="nm" id="dzFileName">video.mp4</div><div class="sz" id="dzFileSize">—</div></div></div><div class="progress" id="progress" style="display:none"><div class="bar" id="progressBar"></div></div><div class="lbl" id="progressLabel" style="display:none"></div></div><div class="size-warn" id="sizeWarn" style="display:none"></div></div><div id="paneUrl" style="display:none"><input id="f-src" type="url" placeholder="https://example.com/video.mp4" /></div></div><div class="field"><label>Thumbnail</label><div class="thumb-preview" id="thumbPreview"><div class="empty" id="thumbPreviewEmpty">No thumbnail yet — upload a video to auto‑generate one.</div><img id="thumbPreviewImg" style="display:none" alt="" /><span class="badge" id="thumbPreviewBadge" style="display:none">AUTO</span></div><div class="source-tabs" style="margin-top:6px"><button type="button" class="source-tab thumb-tab active" data-thumb="auto">✨ Auto</button><button type="button" class="source-tab thumb-tab" data-thumb="upload">🖼️ Upload</button><button type="button" class="source-tab thumb-tab" data-thumb="url">🔗 URL</button></div><div id="thumbPaneAuto"><div class="info-note" id="thumbAutoNote">Auto‑thumbnail will be captured from the video you upload.</div></div><div id="thumbPaneUpload" style="display:none"><div class="dropzone" id="thumbDropzone"><input type="file" id="f-thumbfile" accept="image/*" /><div id="thumbDzEmpty"><div class="dz-icon">🖼️</div><div class="dz-title">Click to choose an image</div><div class="dz-sub">JPG, PNG, WebP · resized to 480px wide</div></div><div id="thumbDzFile" class="dz-file" style="display:none"><div style="font-size:30px">🖼️</div><div style="min-width:0;text-align:left"><div class="nm" id="thumbDzName">image.jpg</div><div class="sz" id="thumbDzSize">—</div></div></div></div></div><div id="thumbPaneUrl" style="display:none"><input id="f-thumb" type="url" placeholder="https://example.com/thumb.jpg" /></div></div><div class="form-row"><div class="field"><label for="f-kind">Type</label><select id="f-kind"><option value="long">Long</option><option value="mini">Mini / Short</option></select></div><div class="field"><label for="f-dur">Duration</label><input id="f-dur" type="text" placeholder="e.g. 4:21" value="0:00" /></div></div><div class="field"><label for="f-desc">Description</label><textarea id="f-desc" maxlength="4000" placeholder="Tell viewers about your video…"></textarea></div><div class="form-actions"><a class="btn-secondary" href="#/">Cancel</a><button type="submit" class="btn-primary" id="createSubmit">Publish</button></div></form></div>`;
+  return `<div class="form-wrap"><h1>Upload to PIXELTube</h1><p class="lede">Publishing to <b>${esc(ch.name)}</b>. By uploading, you agree to our <a href="#/guidelines" style="color:var(--accent)">Community Guidelines</a>.</p><div class="quota-card" id="quotaCard" hidden><div class="quota-head"><span class="quota-plan" id="quotaPlan">Standard plan</span><span class="quota-amount" id="quotaAmount">—</span></div><div class="quota-track"><i id="quotaFill"></i></div><div class="quota-foot" id="quotaFoot">5 GB storage · 5 GB per week</div></div><form id="createForm" autocomplete="off">${channels.length > 1 ? `<div class="field"><label for="f-channel">Publish as *</label><select id="f-channel">${channelOptions}</select></div>` : ''}<div class="field"><label for="f-title">Title *</label><input id="f-title" type="text" maxlength="120" required placeholder="What's your video called?" /></div><div class="field"><label>Video source *</label><div class="source-tabs"><button type="button" class="source-tab active" data-source="upload">📁 Upload file</button><button type="button" class="source-tab" data-source="url">🔗 Paste URL</button></div><div id="paneUpload"><div class="dropzone" id="dropzone"><input type="file" id="f-file" accept="video/mp4,video/webm,video/quicktime" /><div id="dropzoneEmpty"><div class="dz-icon">⬆️</div><div class="dz-title">Click to choose or drop a video</div><div class="dz-sub">MP4, WebM or MOV — 5 GB storage (10 GB when verified). Standard channels upload 5 GB per week.</div></div><div id="dropzoneFile" class="dz-file" style="display:none"><div style="font-size:30px">🎬</div><div style="min-width:0;text-align:left"><div class="nm" id="dzFileName">video.mp4</div><div class="sz" id="dzFileSize">—</div></div></div><div class="progress" id="progress" style="display:none"><div class="bar" id="progressBar"></div></div><div class="lbl" id="progressLabel" style="display:none"></div></div><div class="size-warn" id="sizeWarn" style="display:none"></div></div><div id="paneUrl" style="display:none"><input id="f-src" type="url" placeholder="https://example.com/video.mp4" /></div></div><div class="field"><label>Thumbnail</label><div class="thumb-preview" id="thumbPreview"><div class="empty" id="thumbPreviewEmpty">No thumbnail yet — upload a video to auto‑generate one.</div><img id="thumbPreviewImg" style="display:none" alt="" /><span class="badge" id="thumbPreviewBadge" style="display:none">AUTO</span></div><div class="source-tabs" style="margin-top:6px"><button type="button" class="source-tab thumb-tab active" data-thumb="auto">✨ Auto</button><button type="button" class="source-tab thumb-tab" data-thumb="upload">🖼️ Upload</button><button type="button" class="source-tab thumb-tab" data-thumb="url">🔗 URL</button></div><div id="thumbPaneAuto"><div class="info-note" id="thumbAutoNote">Auto‑thumbnail will be captured from the video you upload.</div></div><div id="thumbPaneUpload" style="display:none"><div class="dropzone" id="thumbDropzone"><input type="file" id="f-thumbfile" accept="image/*" /><div id="thumbDzEmpty"><div class="dz-icon">🖼️</div><div class="dz-title">Click to choose an image</div><div class="dz-sub">JPG, PNG, WebP · resized to 480px wide</div></div><div id="thumbDzFile" class="dz-file" style="display:none"><div style="font-size:30px">🖼️</div><div style="min-width:0;text-align:left"><div class="nm" id="thumbDzName">image.jpg</div><div class="sz" id="thumbDzSize">—</div></div></div></div></div><div id="thumbPaneUrl" style="display:none"><input id="f-thumb" type="url" placeholder="https://example.com/thumb.jpg" /></div></div><div class="form-row"><div class="field"><label for="f-kind">Type</label><select id="f-kind"><option value="long">Long</option><option value="mini">Mini / Short</option></select></div><div class="field"><label for="f-dur">Duration</label><input id="f-dur" type="text" placeholder="e.g. 4:21" value="0:00" /></div></div><div class="field"><label for="f-desc">Description</label><textarea id="f-desc" maxlength="4000" placeholder="Tell viewers about your video…"></textarea></div><div class="form-actions"><a class="btn-secondary" href="#/">Cancel</a><button type="submit" class="btn-primary" id="createSubmit">Publish</button></div></form></div>`;
 }
 
 function setupCreateForm() {
@@ -1967,9 +1970,43 @@ function setupCreateForm() {
   let pickedFile = null;
   let pickedDuration = 0;
   let autoThumbDataUrl = '';
+  const quotaCard = document.getElementById('quotaCard');
+  const quotaPlanEl = document.getElementById('quotaPlan');
+  const quotaAmountEl = document.getElementById('quotaAmount');
+  const quotaFill = document.getElementById('quotaFill');
+  const quotaFoot = document.getElementById('quotaFoot');
+  let quotaState = null;
+
+  function activeChannel() {
+    const picker = document.getElementById('f-channel');
+    const id = (picker && picker.value) || CTX.state?.activeChannelId;
+    return CTX.state?.channels?.[id] || myChannel();
+  }
+
+  async function loadQuota() {
+    quotaState = await storage.readQuota(CTX, activeChannel());
+    if (!quotaCard) return;
+    quotaCard.hidden = false;
+    const fmtQuota = (b) => (b >= storage.GB * 0.1
+      ? (b / storage.GB).toFixed(1).replace(/\.0$/, '') + ' GB'
+      : fmtBytes(b));
+    quotaPlanEl.textContent = quotaState.name + ' plan';
+    quotaAmountEl.textContent = fmtQuota(quotaState.used) + ' of ' + fmtQuota(quotaState.storageBytes);
+    const pct = quotaState.storageBytes ? Math.min(100, (quotaState.used / quotaState.storageBytes) * 100) : 0;
+    quotaFill.style.width = pct + '%';
+    quotaFill.dataset.tone = pct >= 100 ? 'full' : pct >= 85 ? 'high' : '';
+    if (quotaState.verified) {
+      quotaFoot.textContent = 'Verified: 10 GB storage · no weekly cap';
+    } else {
+      const reset = quotaState.resetAt
+        ? new Date(quotaState.resetAt).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
+        : '';
+      quotaFoot.textContent = '5 GB every 7 days · ' + fmtBytes(quotaState.weeklyUsed) + ' used this week' + (reset ? ' · frees up ' + reset : '');
+    }
+  }
 
   function limitFor(kind) {
-    const chan = CTX.state?.channels?.[CTX.state?.activeChannelId] || null;
+    const chan = activeChannel();
     const bytes = uploadLimitBytes(chan);
     return kind === 'mini' ? { bytes, seconds: MAX_MINI_SECONDS } : { bytes, seconds: MAX_LONG_SECONDS };
   }
@@ -1983,6 +2020,10 @@ function setupCreateForm() {
     if (pickedDuration && pickedDuration > lim.seconds + 1) {
       const m = Math.floor(pickedDuration / 60); const s = Math.round(pickedDuration % 60);
       sizeWarn.style.display = ''; sizeWarn.innerHTML = `⚠️ Video is ${m}:${String(s).padStart(2, '0')} — limit is ${Math.floor(lim.seconds / 60)} min.`; return false;
+    }
+    if (quotaState) {
+      const gate = storage.checkQuota(quotaState, pickedFile.size);
+      if (!gate.ok) { sizeWarn.style.display = ''; sizeWarn.innerHTML = `⚠️ ${esc(gate.message)}`; return false; }
     }
     sizeWarn.style.display = 'none'; return true;
   }
@@ -2025,6 +2066,7 @@ function setupCreateForm() {
   dropzone.addEventListener('dragleave', () => dropzone.classList.remove('drag'));
   dropzone.addEventListener('drop', (e) => { e.preventDefault(); dropzone.classList.remove('drag'); if (e.dataTransfer.files.length) readFile(e.dataTransfer.files[0]); });
   kindSelect.addEventListener('change', validate);
+  if (channelSelect) channelSelect.addEventListener('change', () => { loadQuota(); validate(); });
 
   const thumbTabs = $$('.thumb-tab');
   const thumbPaneAuto = document.getElementById('thumbPaneAuto');
@@ -2090,6 +2132,11 @@ function setupCreateForm() {
     if (sourceMode === 'url') { src = document.getElementById('f-src').value.trim(); if (!src) { toast('Paste a video URL'); return; } }
     else { if (!pickedFile) { toast('Choose a video file first'); return; } if (!validate()) { toast('File exceeds the limit'); return; } file = pickedFile; }
     const thumb = currentThumb();
+    if (file) {
+      const fresh = await storage.readQuota(CTX, activeChannel());
+      const gate = storage.checkQuota(fresh, file.size);
+      if (!gate.ok) { toast(gate.message); return; }
+    }
     btn.disabled = true; btn.textContent = 'Uploading…';
     const vid = await createVideo({ title, src, thumb, kind, dur, desc, file });
     if (vid) { 
@@ -2104,6 +2151,8 @@ function setupCreateForm() {
     if (!hasAcceptedGuidelines()) { promptGuidelines(() => doSubmit(e)); return; }
     doSubmit(e);
   });
+
+  loadQuota();
 }
 
 /* ============================================================

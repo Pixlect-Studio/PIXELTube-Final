@@ -195,17 +195,101 @@ async function bunnyFetch(path_, options = {}) {
   });
 }
 
+/* ---------------- upload quotas ----------------
+   Standard: 5 GB stored + 5 GB per rolling 7 days.
+   Verified: 10 GB stored, no weekly cap.
+   The ledger is written by the client to pixeltube/quotas/<uid>;
+   this endpoint re-reads it (public RTDB read) before creating a
+   Bunny video, so an honest client cannot overrun its plan. */
+const GB = 1024 * 1024 * 1024;
+const QUOTA_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+
+function databaseUrl() {
+  return configValue('FIREBASE_DATABASE_URL', 'https://the-amazing-digital-fanbase-default-rtdb.firebaseio.com').replace(/\/+$/, '');
+}
+
+async function readJson(url) {
+  try {
+    const r = await fetch(url, { cache: 'no-store' });
+    if (!r.ok) return null;
+    return await r.json();
+  } catch (_) {
+    return null;
+  }
+}
+
+async function resolveVerified(uid, channelId, claimed) {
+  if (!channelId) return !!claimed;
+  const ch = await readJson(`${databaseUrl()}/pixeltube/channels/${encodeURIComponent(channelId)}.json`);
+  if (!ch) return !!claimed;
+  return ch.ownerUid === uid ? !!ch.verified : !!claimed;
+}
+
+async function quotaUsage(uid) {
+  const ledger = await readJson(`${databaseUrl()}/pixeltube/quotas/${encodeURIComponent(uid)}/uploads.json`);
+  if (!ledger || typeof ledger !== 'object') return null;
+  const now = Date.now();
+  let used = 0;
+  let weeklyUsed = 0;
+  let resetAt = 0;
+  for (const entry of Object.values(ledger)) {
+    const bytes = Math.max(0, Number(entry?.bytes) || 0);
+    if (!bytes) continue;
+    used += bytes;
+    const at = Number(entry?.at) || 0;
+    if (at > now - QUOTA_WINDOW_MS) {
+      weeklyUsed += bytes;
+      const expiry = at + QUOTA_WINDOW_MS;
+      resetAt = resetAt ? Math.min(resetAt, expiry) : expiry;
+    }
+  }
+  return { used, weeklyUsed, resetAt };
+}
+
+async function enforceUploadQuota({ uid, channelId, size, verified }) {
+  if (!uid || !size) return null;
+  const isVerified = await resolveVerified(uid, channelId, verified);
+  const limit = isVerified ? 10 * GB : 5 * GB;
+  const weekly = isVerified ? 0 : 5 * GB;
+  const usage = await quotaUsage(uid);
+
+  if (size > limit) {
+    return { error: `A single upload cannot exceed your ${limit / GB} GB plan.`, code: 'storage_limit', limit };
+  }
+  if (usage && size > Math.max(0, limit - usage.used)) {
+    return {
+      error: `Storage limit reached: ${(usage.used / GB).toFixed(2)} GB of ${limit / GB} GB used. Delete a video or upgrade to Verified (10 GB).`,
+      code: 'storage_limit', limit, used: usage.used, remaining: Math.max(0, limit - usage.used)
+    };
+  }
+  if (!isVerified && usage && size > Math.max(0, weekly - usage.weeklyUsed)) {
+    const reset = usage.resetAt
+      ? new Date(usage.resetAt).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
+      : 'soon';
+    return {
+      error: `Weekly upload limit reached: standard channels can upload 5 GB every 7 days. Try again after ${reset}.`,
+      code: 'weekly_limit', limit: weekly, used: usage.weeklyUsed, resetAt: usage.resetAt
+    };
+  }
+  return null;
+}
+
 async function uploadsInit(request) {
   const b = bunnyConfig();
   if (!bunnyReady()) {
     return json(request, { error: 'Bunny Stream not configured on the backend (set BUNNY_* env vars or DATA_ENV)' }, 503);
   }
 
-  let title = 'Untitled';
-  try {
-    const body = await request.json();
-    title = String(body?.title || 'Untitled').slice(0, 300);
-  } catch (_) { /* empty body is fine */ }
+  let body = {};
+  try { body = await request.json(); } catch (_) { /* empty body is fine */ }
+  const title = String(body?.title || 'Untitled').slice(0, 300);
+  const size = Math.max(0, Number(body?.size) || 0);
+  const uid = String(body?.uid || '').slice(0, 128);
+  const channelId = String(body?.channelId || '').slice(0, 128);
+  const verified = !!body?.verified;
+
+  const quotaError = await enforceUploadQuota({ uid, channelId, size, verified });
+  if (quotaError) return json(request, quotaError, 413);
 
   const createRes = await fetch(`${BUNNY_API}/library/${b.libraryId}/videos`, {
     method: 'POST',
