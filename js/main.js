@@ -27,6 +27,9 @@ import {
 
 import { viewStudio } from './studio.js';
 import { viewPrivacy, viewTerms, viewGuidelines } from './legal.js';
+import { viewArcade, initArcade } from './arcade.js?v=102';
+import { viewAI, initAI } from './ai.js?v=101';
+import './apps.js?v=102';
 
 /* ============================================================
    FIREBASE CONFIGS
@@ -1348,7 +1351,10 @@ const ICONS = {
   minis: '<svg viewBox="0 0 24 24"><path d="M13 2L4.5 13H11l-1 9L18.5 11H12z"/></svg>',
   subs: '<svg viewBox="0 0 24 24"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h10v2H4z"/><circle cx="18" cy="16" r="3"/></svg>',
   like: '<svg viewBox="0 0 24 24"><path d="M2 20h3V9H2zm19.8-9.4c0-.9-.7-1.6-1.6-1.6h-5l.8-3.9.03-.3c0-.3-.1-.6-.3-.8L14.9 3 9.4 8.6c-.3.2-.4.6-.4.9V18c0 .9.7 1.6 1.6 1.6h7.2c.7 0 1.2-.4 1.4-1l2.4-5.7c.1-.2.1-.4.1-.6z"/></svg>',
-  create: '<svg viewBox="0 0 24 24"><path d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11z"/></svg>'
+  create: '<svg viewBox="0 0 24 24"><path d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11z"/></svg>',
+  arcade: '<svg viewBox="0 0 24 24"><path d="M7 7h10a5 5 0 0 1 4.9 6l-.9 3.6A2.6 2.6 0 0 1 16 18l-1.6-2H9.6L8 18a2.6 2.6 0 0 1-5-1.4L2.1 13A5 5 0 0 1 7 7zm1 3v2H6v2h2v2h2v-2h2v-2H8v-2H8zm7.5.5a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5zm2.5 2.5a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5z"/></svg>',
+  ai: '<svg viewBox="0 0 24 24"><path d="M12 2l1.8 5.2L19 9l-5.2 1.8L12 16l-1.8-5.2L5 9l5.2-1.8zM19 15l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9zM5 14l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/></svg>',
+  download: '<svg viewBox="0 0 24 24"><path d="M12 3a1 1 0 0 1 1 1v8.6l3.3-3.3 1.4 1.4-5.7 5.7-5.7-5.7 1.4-1.4L11 12.6V4a1 1 0 0 1 1-1zM4 19h16v2H4z"/></svg>'
 };
 
 function renderSidebar() {
@@ -1379,10 +1385,13 @@ function renderSidebar() {
     <a class="nav ${page === 'subs' ? 'active' : ''}" href="#/subs">${ICONS.subs} Subscriptions <span class="count">${subIds.length || ''}</span></a>
     <a class="nav ${page === 'liked' ? 'active' : ''}" href="#/liked">${ICONS.like} Liked <span class="count">${likeCount || ''}</span></a>
     <a class="nav ${page === 'downloads' ? 'active' : ''}" href="#/downloads">↓ Downloads <span class="count">${offlineDownloads().length || ''}</span></a>
+    <a class="nav ${page === 'arcade' ? 'active' : ''}" href="#/arcade">${ICONS.arcade} Arcade <span class="count">NEW</span></a>
+    <a class="nav ${page === 'ai' ? 'active' : ''}" href="#/ai">${ICONS.ai} PIXEL AI <span class="count">BETA</span></a>
     <a class="nav pro-upgrade ${page === 'pro' ? 'active' : ''}" href="#/pro">✦ Upgrade</a>
     <a class="nav ${page === 'create' ? 'active' : ''}" href="#/create">${ICONS.create} Create</a>
     ${PIXLECT.user && active ? `<a class="nav ${page === 'studio' ? 'active' : ''}" href="#/studio">Studio</a>` : ''}
     ${isAdmin() ? `<a class="nav ${page === 'admin' ? 'active' : ''}" href="#/admin">Admin</a>` : ''}
+    <button class="nav nav-download" type="button" data-download-app>${ICONS.download} Download app</button>
 
     <h4>Playlists</h4>
     ${myPls.length ? myPls.map(pl => `<a class="pl-row" href="#/playlist/${esc(pl.id)}"><span class="avatar sm" style="background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff">♪</span><span class="nm">${esc(pl.name)}</span></a>`).join('') : ''}
@@ -1417,7 +1426,8 @@ let renderedKey = null;
 function render(force = false) {
   const key = state.route.join('/');
   const isStateful = !force && key === renderedKey &&
-    (state.route[0] === 'watch' || state.route[0] === 'minis' || state.route[0] === 'mini');
+    (state.route[0] === 'watch' || state.route[0] === 'minis' || state.route[0] === 'mini' ||
+     state.route[0] === 'arcade' || state.route[0] === 'ai');
   if (isStateful) { syncDynamic(); return; }
   renderedKey = key;
 
@@ -1458,6 +1468,8 @@ function render(force = false) {
   else if (page === 'privacy')   view.innerHTML = viewPrivacy();
   else if (page === 'terms')     view.innerHTML = viewTerms();
   else if (page === 'guidelines')view.innerHTML = viewGuidelines();
+  else if (page === 'arcade')    { view.innerHTML = viewArcade(); initArcade(view); }
+  else if (page === 'ai')        { view.innerHTML = viewAI(); initAI(view); }
   else                           view.innerHTML = viewFeed(CTX);
 
   syncDynamic();
@@ -2525,6 +2537,9 @@ function parseRoute() {
 }
 
 window.addEventListener('hashchange', () => {
+  if (window.PIXELArcade && typeof window.PIXELArcade.dispose === 'function') {
+    try { window.PIXELArcade.dispose(); } catch (e) { /* game already gone */ }
+  }
   clearOfflinePlaybackUrls();
   if (commentsUnsub) { commentsUnsub(); commentsUnsub = null; }
   state.route = parseRoute();

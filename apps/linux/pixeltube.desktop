@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.1
+Name=PIXELTube
+GenericName=Video Streaming
+Comment=Pixel-powered video, PIXEL AI, and the offline Arcade
+Exec=@DEST@/PIXELTube.sh
+Icon=@DEST@/icon.png
+Terminal=false
+Categories=AudioVideo;Video;Player;Network;
+Keywords=pixeltube;video;streaming;arcade;
+StartupWMClass=PIXELTube

@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="referrer" content="origin" />
 <title>PIXELTube</title>
+<link rel="manifest" href="./manifest.webmanifest" />
+<meta name="theme-color" content="#0b0d12" />
+<meta name="application-name" content="PIXELTube" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="PIXELTube" />
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
 <script>
 try {
   const savedTheme = localStorage.getItem('pixeltube-theme');
@@ -29,7 +35,7 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
 </script>
 <link rel="icon" type="image/png" href="./logo.png" />
 <!-- Bumped CSS version to force cache refresh -->
-<link rel="stylesheet" href="./styles/styles.css?v=105" />
+<link rel="stylesheet" href="./styles/styles.css?v=108" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Silkscreen:wght@400;700&family=Space+Grotesk:wght@500;700;800&display=swap" rel="stylesheet" />
@@ -262,6 +268,9 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
     <svg viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27a6.5 6.5 0 1 0-.7.7l.27.28v.79l5 4.99L20.49 19zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z"/></svg>
     <input id="searchInput" type="search" placeholder="Search videos, channels, and descriptions" autocomplete="off" />
   </div>
+  <button class="icon-btn" data-download-app type="button" aria-label="Download the PIXELTube app" title="Download app">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a1 1 0 0 1 1 1v8.6l3.3-3.3 1.4 1.4-5.7 5.7-5.7-5.7 1.4-1.4L11 12.6V4a1 1 0 0 1 1-1zM4 19h16v2H4z"/></svg>
+  </button>
   <button class="settings-btn" data-settings-toggle type="button" aria-label="Open settings" title="Settings">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.31.06-.62.06-.94s-.02-.63-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.61-.22l-2.39.96a7.03 7.03 0 0 0-1.62-.94l-.36-2.54a.5.5 0 0 0-.5-.42h-3.84a.5.5 0 0 0-.5.42l-.36 2.54c-.59.24-1.13.56-1.62.94l-2.39-.96a.5.5 0 0 0-.61.22L2.75 8.84a.5.5 0 0 0 .12.64l2.03 1.58a7.07 7.07 0 0 0-.05.94c0 .32.02.63.05.94l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.14.24.42.34.61.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.04.24.25.42.5.42h3.84c.25 0 .46-.18.5-.42l.36-2.54a7.03 7.03 0 0 0 1.62-.94l2.39.96c.23.09.47 0 .61-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58zM12 15.5A3.5 3.5 0 1 1 15.5 12 3.5 3.5 0 0 1 12 15.5z"/></svg>
   </button>
@@ -305,7 +314,37 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
 
 <script src="https://cdn.jsdelivr.net/npm/tus-js-client@4.1.0/dist/tus.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
-<script type="module" src="./js/main.js?v=101"></script>
+<script type="module" src="./js/main.js?v=103"></script>
 <script src="./js/login.js?v=101" defer></script>
+<script>
+/* Last-resort screen: if the module graph cannot load (offline first run,
+   blocked CDN), the Arcade is still reachable instead of a blank page. */
+(function () {
+  var shown = false;
+  window.PIXELTubeOffline = function () {
+    if (shown) return;
+    var view = document.getElementById('view');
+    if (!view || view.children.length) return;
+    shown = true;
+    var loader = document.getElementById('loader');
+    if (loader) {
+      loader.classList.add('hide');
+      setTimeout(function () { loader.style.display = 'none'; }, 450);
+    }
+    view.innerHTML = '<div class="empty">' +
+      '<div class="big" aria-hidden="true">📡</div>' +
+      '<h2>PIXELTube could not finish loading</h2>' +
+      '<p>You may be offline, or a script CDN is blocked. The video feed needs a connection — the Arcade does not.</p>' +
+      '<a class="btn-primary" href="./arcade.html">Play the offline Arcade</a> ' +
+      '<button class="btn-secondary" type="button" data-retry>Retry</button>' +
+      '</div>';
+    var retry = view.querySelector('[data-retry]');
+    if (retry) retry.addEventListener('click', function () { location.reload(); });
+  };
+  window.addEventListener('load', function () { setTimeout(window.PIXELTubeOffline, 8000); });
+  var moduleScript = document.querySelector('script[type="module"][src*="main.js"]');
+  if (moduleScript) moduleScript.addEventListener('error', window.PIXELTubeOffline);
+})();
+</script>
 </body>
 </html>

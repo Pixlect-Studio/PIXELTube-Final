@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>PIXEL Arcade — PIXELTube</title>
+<meta name="theme-color" content="#0b0d12" />
+<meta name="referrer" content="origin" />
+<link rel="icon" href="./icons/icon-192.png" />
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+<link rel="manifest" href="./manifest.webmanifest" />
+<link rel="stylesheet" href="./styles/styles.css?v=108" />
+<style>
+  html,body{height:auto;min-height:100%}
+  body{display:block;overflow-x:hidden;overflow-y:auto;background:var(--bg)}
+  .standalone-bar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:14px;
+    padding:12px 20px;background:color-mix(in srgb,var(--bg) 88%,transparent);
+    backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+  .standalone-logo{display:flex;align-items:center;gap:10px;font-size:18px;letter-spacing:-.6px}
+  .standalone-logo img{width:34px;height:34px;object-fit:contain}
+  .standalone-logo b{color:var(--accent)}
+  .standalone-note{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+  .standalone-back{margin-left:auto;font-size:12px;padding:8px 14px;text-decoration:none}
+  .arcade-standalone{display:none}
+  @media (max-width:640px){.standalone-note{display:none}.standalone-bar{padding:10px 12px}}
+</style>
+</head>
+<body>
+<header class="standalone-bar">
+  <a class="standalone-logo" href="./"><img src="./logo.png" alt="" /><span><b>PIXEL</b>Tube</span></a>
+  <span class="standalone-note">Arcade · offline build</span>
+  <a class="standalone-back btn-secondary" href="./">Back to PIXELTube</a>
+</header>
+
+<main class="main" id="view"></main>
+
+<script type="module">
+  import { viewArcade, initArcade } from './js/arcade.js?v=102';
+  const view = document.getElementById('view');
+  view.innerHTML = viewArcade();
+  initArcade(view);
+</script>
+<script>
+  /* The standalone arcade is worth caching even if it is the first page opened. */
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./service-worker.js').catch(function () {});
+  }
+</script>
+</body>
+</html>

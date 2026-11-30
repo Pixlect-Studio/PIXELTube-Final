@@ -3,5 +3,7 @@ backend/data.env
 .env
 backend/.env
 node_modules/
+__pycache__/
+*.pyc
 .vercel
 *.log

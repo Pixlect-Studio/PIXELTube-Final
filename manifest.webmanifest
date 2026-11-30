@@ -1,0 +1,26 @@
+{
+  "id": "./",
+  "name": "PIXELTube",
+  "short_name": "PIXELTube",
+  "description": "Pixel-powered video streaming. Watch, create, chat with PIXEL AI, and play the offline Arcade.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#0b0d12",
+  "theme_color": "#0b0d12",
+  "categories": ["entertainment", "video", "games"],
+  "lang": "en",
+  "dir": "ltr",
+  "icons": [
+    { "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Arcade", "short_name": "Arcade", "url": "./#/arcade", "description": "Play the offline pixel runner" },
+    { "name": "PIXEL AI", "short_name": "PIXEL AI", "url": "./#/ai", "description": "Chat with the PIXELTube assistant" },
+    { "name": "Downloads", "short_name": "Downloads", "url": "./#/downloads", "description": "Watch your saved offline videos" }
+  ]
+}
