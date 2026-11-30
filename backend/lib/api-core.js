@@ -235,9 +235,10 @@ async function quotaUsage(uid) {
   for (const entry of Object.values(ledger)) {
     const bytes = Math.max(0, Number(entry?.bytes) || 0);
     if (!bytes) continue;
-    used += bytes;
+    if (!entry?.deleted) used += bytes;
     const at = Number(entry?.at) || 0;
     if (at > now - QUOTA_WINDOW_MS) {
+      // Deleted videos still consume weekly upload allowance.
       weeklyUsed += bytes;
       const expiry = at + QUOTA_WINDOW_MS;
       resetAt = resetAt ? Math.min(resetAt, expiry) : expiry;

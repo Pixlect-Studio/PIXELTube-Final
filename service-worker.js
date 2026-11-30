@@ -4,13 +4,13 @@
      offline Arcade open without a network
    - keeps the offline video download range handler
 */
-const CACHE_NAME = 'pixeltube-app-js-v25';
-const SHELL_CACHE = 'pixeltube-shell-v25';
+const CACHE_NAME = 'pixeltube-app-js-v26';
+const SHELL_CACHE = 'pixeltube-shell-v26';
 
 const APP_SCRIPTS = [
   './js/main.js?v=105',
   './js/helpers.js',
-  './js/storage.js?v=105',
+  './js/storage.js?v=106',
   './js/env.js',
   './js/boot.js?v=105',
   './js/boot-cinema.js?v=101',

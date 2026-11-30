@@ -27,6 +27,8 @@ import { loadEnv, getEnv, apiBase } from './env.js';
    Verified channels: 10 GB stored, no weekly cap.
    The quota ledger lives at pixeltube/quotas/<uid>/uploads/<vid>
    so usage survives reloads and follows the account, not a device.
+   Deleted uploads are marked deleted: they free storage but keep counting
+   toward the rolling weekly allowance for the rest of its 7-day window.
    ------------------------------------------------------------ */
 export const GB = 1024 * 1024 * 1024;
 export const STANDARD_STORAGE_BYTES = 5 * GB;
@@ -98,11 +100,15 @@ export async function readQuota(ctx, channel) {
     console.warn('[storage] quota read failed:', err?.message || err);
   }
 
-  const add = (bytes, at) => {
+  const add = (bytes, at, deleted = false) => {
     const b = Math.max(0, Number(bytes) || 0);
     if (!b) return;
-    out.used += b;
-    out.entries += 1;
+    if (!deleted) {
+      out.used += b;
+      out.entries += 1;
+    }
+    // Deleted uploads still count against the rolling weekly allowance,
+    // otherwise delete + reupload would make the weekly cap meaningless.
     if (at > now - QUOTA_WINDOW_MS) {
       out.weeklyUsed += b;
       const expires = at + QUOTA_WINDOW_MS;
@@ -110,7 +116,7 @@ export async function readQuota(ctx, channel) {
     }
   };
 
-  for (const entry of Object.values(entries)) add(entry.bytes, Number(entry.at) || 0);
+  for (const entry of Object.values(entries)) add(entry.bytes, Number(entry.at) || 0, !!entry.deleted);
 
   // Videos from before quota tracking: count them once, as long as they
   // have a recorded byte size and no ledger entry of their own.
@@ -171,12 +177,16 @@ export async function recordUsage(ctx, vid, bytes, channel) {
   }
 }
 
-/** Remove a deleted video from the ledger. */
+/** Mark a deleted video as gone. The bytes stay in the ledger so the
+    rolling weekly allowance still counts them; storage usage ignores them. */
 export async function removeUsage(ctx, vid, ownerUid) {
   const uid = ownerUid || ctx?.PIXLECT?.user?.uid || '';
-  if (!uid || !ctx?.db || !ctx?.ref || !ctx?.remove) return;
+  if (!uid || !ctx?.db || !ctx?.ref || !ctx?.update) return;
   try {
-    await ctx.remove(ctx.ref(ctx.db, `${quotaNode(ctx, uid)}/${vid}`));
+    await ctx.update(ctx.ref(ctx.db, `${quotaNode(ctx, uid)}/${vid}`), {
+      deleted: true,
+      deletedAt: Date.now()
+    });
   } catch (err) {
     console.warn('[storage] quota cleanup failed:', err?.message || err);
   }

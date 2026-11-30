@@ -11,7 +11,7 @@ import {
   hasSearchHistory
 } from './helpers.js';
 
-import * as storage from './storage.js?v=105';
+import * as storage from './storage.js?v=106';
 import { promptCreateChannel, promptEditChannel } from './channel.js';
 import {
   offlineDownloads, isOfflineDownloaded, saveOfflineVideo,
