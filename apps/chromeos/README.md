@@ -17,9 +17,8 @@ device**.
 ## Offline
 
 The service worker caches the app shell, styles, icons, and scripts. The installed
-app opens offline after the first successful load, and **#/arcade** (and the
-standalone `arcade.html`) needs no network at all. PIXEL AI and cloud video need a
-connection.
+app opens offline after the first successful load. Downloaded videos stay playable;
+the feed, the online-only **Game**, and the **Support** chat need a connection.
 
 ## Uninstall
 

@@ -27,8 +27,8 @@ import {
 
 import { viewStudio } from './studio.js';
 import { viewPrivacy, viewTerms, viewGuidelines } from './legal.js';
-import { viewArcade, initArcade } from './arcade.js?v=102';
-import { viewAI, initAI } from './ai.js?v=101';
+import { viewGame, initGame } from './game.js?v=2';
+import { initSupport } from './ai.js?v=102';
 import './apps.js?v=104';
 
 /* ============================================================
@@ -1078,15 +1078,16 @@ function playlistsOfUser() {
   for (const pl of Object.values(state.playlists)) {
     if (pl.ownerUid === PIXLECT.user?.uid) out.push(pl);
   }
-  return out.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  return out.sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
 }
 
 async function createPlaylist(name) {
   if (!PIXLECT.user) { toast('Sign in to create playlists'); pixlectSignIn(); return null; }
   const pid = 'pl_' + Math.random().toString(36).slice(2, 10);
-  const pl = { id: pid, name: name.trim().slice(0, 80) || 'Untitled playlist', ownerUid: PIXLECT.user.uid, ownerName: PIXLECT.user.username, videoIds: {}, createdAt: Date.now() };
+  const now = Date.now();
+  const pl = { id: pid, name: name.trim().slice(0, 80) || 'Untitled playlist', ownerUid: PIXLECT.user.uid, ownerName: PIXLECT.user.username, videoIds: {}, createdAt: now, updatedAt: now };
   if (state.mode === 'firebase' && db) {
-    try { await set(ref(db, `pixeltube/playlists/${pid}`), pl); return pid; }
+    try { await set(ref(db, `pixeltube/playlists/${pid}`), pl); state.playlists[pid] = pl; return pid; }
     catch (e) { toast('Could not create playlist'); return null; }
   } else if (localDB) {
     localDB.playlists = localDB.playlists || {};
@@ -1096,30 +1097,70 @@ async function createPlaylist(name) {
   return null;
 }
 
+function ownsPlaylist(pl) {
+  return !!(pl && PIXLECT.user && pl.ownerUid === PIXLECT.user.uid);
+}
+
 async function deletePlaylist(pid) {
-  if (state.mode === 'firebase' && db) { try { await remove(ref(db, `pixeltube/playlists/${pid}`)); } catch (_) {} }
-  else if (localDB) { delete localDB.playlists[pid]; persistLocal(); applyData(localDB); }
+  const pl = state.playlists[pid];
+  if (!ownsPlaylist(pl)) { toast('You can only delete your own playlists'); return; }
+  if (state.mode === 'firebase' && db) {
+    try { await remove(ref(db, `pixeltube/playlists/${pid}`)); delete state.playlists[pid]; }
+    catch (_) { toast('Could not delete playlist'); }
+  } else if (localDB) {
+    delete localDB.playlists[pid]; persistLocal(); applyData(localDB);
+  }
 }
 
 async function addToPlaylist(pid, vid) {
+  const pl = state.playlists[pid];
+  if (!pl) { toast('Playlist not found'); return; }
+  if (!ownsPlaylist(pl)) { toast('You can only edit your own playlists'); return; }
+  const entry = { addedAt: Date.now() };
   if (state.mode === 'firebase' && db) {
-    try { await set(ref(db, `pixeltube/playlists/${pid}/videoIds/${vid}`), true); } catch (e) { toast('Could not add to playlist'); }
+    try {
+      await set(ref(db, `pixeltube/playlists/${pid}/videoIds/${vid}`), entry);
+      await update(ref(db, `pixeltube/playlists/${pid}`), { updatedAt: entry.addedAt });
+      pl.videoIds = { ...(pl.videoIds || {}), [vid]: entry };
+      pl.updatedAt = entry.addedAt;
+    } catch (e) { toast('Could not add to playlist'); }
   } else if (localDB) {
-    localDB.playlists[pid].videoIds = localDB.playlists[pid].videoIds || {};
-    localDB.playlists[pid].videoIds[vid] = true;
+    const local = localDB.playlists[pid];
+    if (!local) return;
+    local.videoIds = local.videoIds || {};
+    local.videoIds[vid] = entry;
+    local.updatedAt = entry.addedAt;
     persistLocal(); applyData(localDB);
   }
 }
 
 async function removeFromPlaylist(pid, vid) {
-  if (state.mode === 'firebase' && db) { try { await remove(ref(db, `pixeltube/playlists/${pid}/videoIds/${vid}`)); } catch (_) {} }
-  else if (localDB) { if (localDB.playlists[pid].videoIds) delete localDB.playlists[pid].videoIds[vid]; persistLocal(); applyData(localDB); }
+  const pl = state.playlists[pid];
+  if (!pl) { toast('Playlist not found'); return; }
+  if (!ownsPlaylist(pl)) { toast('You can only edit your own playlists'); return; }
+  if (state.mode === 'firebase' && db) {
+    try {
+      await remove(ref(db, `pixeltube/playlists/${pid}/videoIds/${vid}`));
+      await update(ref(db, `pixeltube/playlists/${pid}`), { updatedAt: Date.now() });
+      if (pl.videoIds) delete pl.videoIds[vid];
+    } catch (_) { toast('Could not remove from playlist'); }
+  } else if (localDB) {
+    const local = localDB.playlists[pid];
+    if (!local) return;
+    if (local.videoIds) delete local.videoIds[vid];
+    local.updatedAt = Date.now();
+    persistLocal(); applyData(localDB);
+  }
 }
 
 function playlistVideos(pid) {
   const pl = state.playlists[pid];
   if (!pl) return [];
-  return Object.keys(pl.videoIds || {}).map(id => state.videos[id]).filter(Boolean);
+  return Object.entries(pl.videoIds || {})
+    .map(([id, meta]) => ({ video: state.videos[id], addedAt: meta && typeof meta === 'object' ? Number(meta.addedAt) || 0 : 0 }))
+    .filter(item => item.video)
+    .sort((a, b) => a.addedAt - b.addedAt)
+    .map(item => item.video);
 }
 
 /* ============================================================
@@ -1355,8 +1396,7 @@ const ICONS = {
   subs: '<svg viewBox="0 0 24 24"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h10v2H4z"/><circle cx="18" cy="16" r="3"/></svg>',
   like: '<svg viewBox="0 0 24 24"><path d="M2 20h3V9H2zm19.8-9.4c0-.9-.7-1.6-1.6-1.6h-5l.8-3.9.03-.3c0-.3-.1-.6-.3-.8L14.9 3 9.4 8.6c-.3.2-.4.6-.4.9V18c0 .9.7 1.6 1.6 1.6h7.2c.7 0 1.2-.4 1.4-1l2.4-5.7c.1-.2.1-.4.1-.6z"/></svg>',
   create: '<svg viewBox="0 0 24 24"><path d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11z"/></svg>',
-  arcade: '<svg viewBox="0 0 24 24"><path d="M7 7h10a5 5 0 0 1 4.9 6l-.9 3.6A2.6 2.6 0 0 1 16 18l-1.6-2H9.6L8 18a2.6 2.6 0 0 1-5-1.4L2.1 13A5 5 0 0 1 7 7zm1 3v2H6v2h2v2h2v-2h2v-2H8v-2H8zm7.5.5a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5zm2.5 2.5a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5z"/></svg>',
-  ai: '<svg viewBox="0 0 24 24"><path d="M12 2l1.8 5.2L19 9l-5.2 1.8L12 16l-1.8-5.2L5 9l5.2-1.8zM19 15l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9zM5 14l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/></svg>',
+  game: '<svg viewBox="0 0 24 24"><path d="M7 7h10a5 5 0 0 1 4.9 6l-.9 3.6A2.6 2.6 0 0 1 16 18l-1.6-2H9.6L8 18a2.6 2.6 0 0 1-5-1.4L2.1 13A5 5 0 0 1 7 7zm1 3v2H6v2h2v2h2v-2h2v-2H8v-2H8zm7.5.5a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5zm2.5 2.5a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5z"/></svg>',
   download: '<svg viewBox="0 0 24 24"><path d="M12 3a1 1 0 0 1 1 1v8.6l3.3-3.3 1.4 1.4-5.7 5.7-5.7-5.7 1.4-1.4L11 12.6V4a1 1 0 0 1 1-1zM4 19h16v2H4z"/></svg>'
 };
 
@@ -1388,8 +1428,7 @@ function renderSidebar() {
     <a class="nav ${page === 'subs' ? 'active' : ''}" href="#/subs">${ICONS.subs} Subscriptions <span class="count">${subIds.length || ''}</span></a>
     <a class="nav ${page === 'liked' ? 'active' : ''}" href="#/liked">${ICONS.like} Liked <span class="count">${likeCount || ''}</span></a>
     <a class="nav ${page === 'downloads' ? 'active' : ''}" href="#/downloads">↓ Downloads <span class="count">${offlineDownloads().length || ''}</span></a>
-    <a class="nav ${page === 'arcade' ? 'active' : ''}" href="#/arcade">${ICONS.arcade} Arcade <span class="count">NEW</span></a>
-    <a class="nav ${page === 'ai' ? 'active' : ''}" href="#/ai">${ICONS.ai} PIXEL AI <span class="count">BETA</span></a>
+    ${navigator.onLine ? `<a class="nav ${page === 'game' ? 'active' : ''}" href="#/game">${ICONS.game} Game <span class="count">WI-FI</span></a>` : ''}
     <a class="nav pro-upgrade ${page === 'pro' ? 'active' : ''}" href="#/pro">✦ Upgrade</a>
     <a class="nav ${page === 'create' ? 'active' : ''}" href="#/create">${ICONS.create} Create</a>
     ${PIXLECT.user && active ? `<a class="nav ${page === 'studio' ? 'active' : ''}" href="#/studio">Studio</a>` : ''}
@@ -1430,7 +1469,7 @@ function render(force = false) {
   const key = state.route.join('/');
   const isStateful = !force && key === renderedKey &&
     (state.route[0] === 'watch' || state.route[0] === 'minis' || state.route[0] === 'mini' ||
-     state.route[0] === 'arcade' || state.route[0] === 'ai');
+     state.route[0] === 'game');
   if (isStateful) { syncDynamic(); return; }
   renderedKey = key;
 
@@ -1471,8 +1510,10 @@ function render(force = false) {
   else if (page === 'privacy')   view.innerHTML = viewPrivacy();
   else if (page === 'terms')     view.innerHTML = viewTerms();
   else if (page === 'guidelines')view.innerHTML = viewGuidelines();
-  else if (page === 'arcade')    { view.innerHTML = viewArcade(); initArcade(view); }
-  else if (page === 'ai')        { view.innerHTML = viewAI(); initAI(view); }
+  else if (page === 'game') {
+    if (!navigator.onLine) view.innerHTML = emptyState('📡', 'Game needs a connection', 'PIXEL Runner appears when you have Wi-Fi or internet. Reconnect and try again.', `<a class="btn-ghost" href="#/">Back to Feed</a>`);
+    else { view.innerHTML = viewGame(); initGame(view); }
+  }
   else                           view.innerHTML = viewFeed(CTX);
 
   syncDynamic();
@@ -1632,10 +1673,10 @@ function videoTypeSections(videos, cardHTML, shortCardHTML) {
 }
 
 function viewPlaylists(ctx) {
-  const { playlistsOfUser, playlistVideos, esc, timeAgo, emptyState, PIXLECT } = ctx;
+  const { playlistsOfUser, playlistVideos, emptyState, PIXLECT } = ctx;
   if (!PIXLECT.user) return emptyState('🎵', 'Sign in to use playlists', 'Playlists let you group videos and watch them in sequence.', `<button class="btn-primary" onclick="window.dispatchEvent(new Event('pixeltube:signin'))" type="button">Sign in with PIXLECT</button>`);
   const pls = playlistsOfUser();
-  return `<div class="page-head"><h1>Your playlists</h1><p>${pls.length} playlist${pls.length === 1 ? '' : 's'}</p><button class="btn-primary" id="newPlaylistBtn" type="button" style="margin-left:auto">+ New playlist</button></div>${pls.length ? `<div class="grid">${pls.map(pl => { const vids = playlistVideos(pl.id); return `<a class="card" href="#/playlist/${esc(pl.id)}"><div class="thumb" style="background:linear-gradient(135deg,var(--accent),var(--accent2));display:grid;place-items:center"><svg viewBox="0 0 24 24" width="52" height="52" fill="rgba(255,255,255,.9)"><path d="M3 6h13v2H3zm0 5h13v2H3zm0 5h9v2H3zm14-1v6l5-3z"/></svg><span class="dur">${vids.length} video${vids.length === 1 ? '' : 's'}</span></div><div class="info"><div style="min-width:0"><h3>${esc(pl.name)}</h3><div class="sub">${vids.length ? 'Updated ' + esc(timeAgo(vids[0].createdAt)) : 'Empty playlist'}</div></div></div></a>`; }).join('')}</div>` : emptyState('🎵', 'No playlists yet', 'Create your first playlist to organize videos.', '')}`;
+  return `<div class="page-head"><h1>Your playlists</h1><p>${pls.length} playlist${pls.length === 1 ? '' : 's'}</p><button class="btn-primary" id="newPlaylistBtn" type="button" style="margin-left:auto">+ New playlist</button></div>${pls.length ? `<div class="grid">${pls.map(pl => { const vids = playlistVideos(pl.id); return `<a class="card" href="#/playlist/${esc(pl.id)}"><div class="thumb" style="background:linear-gradient(135deg,var(--accent),var(--accent2));display:grid;place-items:center"><svg viewBox="0 0 24 24" width="52" height="52" fill="rgba(255,255,255,.9)"><path d="M3 6h13v2H3zm0 5h13v2H3zm0 5h9v2H3zm14-1v6l5-3z"/></svg><span class="dur">${vids.length} video${vids.length === 1 ? '' : 's'}</span></div><div class="info"><div style="min-width:0"><h3>${esc(pl.name)}</h3><div class="sub">${vids.length ? 'Updated ' + esc(timeAgo(pl.updatedAt || pl.createdAt)) : 'Empty playlist'}</div></div></div></a>`; }).join('')}</div>` : emptyState('🎵', 'No playlists yet', 'Create your first playlist to organize videos.', '')}`;
 }
 
 function viewPro() {
@@ -1643,7 +1684,7 @@ function viewPro() {
 }
 
 function viewPlaylist(ctx) {
-  const { state, route, playlistVideos, chanOf, esc, fmt, thumbHTML, emptyState, PIXLECT } = ctx;
+  const { state, route, playlistVideos, chanOf, emptyState, PIXLECT } = ctx;
   const pid = route[1];
   const pl = state.playlists[pid];
   if (!pl) return emptyState('🚫', 'Playlist not found', '', `<a class="btn-ghost" href="#/playlists">Back to playlists</a>`);
@@ -2607,7 +2648,24 @@ if (document.body.dataset.page === 'admin') {
 }
 
 state.route = parseRoute();
+if (state.route[0] === 'arcade' || state.route[0] === 'ai') {
+  state.route = ['game'];
+  history.replaceState(null, '', '#/game');
+}
 renderTopbar();
 renderSidebar();
+initSupport();
 render(true);
 boot();
+
+function syncConnectionUI() {
+  const inGame = state.route[0] === 'game';
+  if (inGame && window.PIXELArcade && typeof window.PIXELArcade.dispose === 'function') {
+    try { window.PIXELArcade.dispose(); } catch (error) { /* game already gone */ }
+  }
+  renderSidebar();
+  if (inGame) render(true);
+  else syncDynamic();
+}
+window.addEventListener('online', syncConnectionUI);
+window.addEventListener('offline', syncConnectionUI);

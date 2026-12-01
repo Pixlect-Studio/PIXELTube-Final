@@ -2,7 +2,7 @@
   "id": "./",
   "name": "PIXELTube",
   "short_name": "PIXELTube",
-  "description": "Pixel-powered video streaming. Watch, create, chat with PIXEL AI, and play the offline Arcade.",
+  "description": "Pixel-powered video streaming. Watch, create, and chat with PIXEL Support.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -19,8 +19,7 @@
     { "src": "./icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
-    { "name": "Arcade", "short_name": "Arcade", "url": "./#/arcade", "description": "Play the offline pixel runner" },
-    { "name": "PIXEL AI", "short_name": "PIXEL AI", "url": "./#/ai", "description": "Chat with the PIXELTube assistant" },
-    { "name": "Downloads", "short_name": "Downloads", "url": "./#/downloads", "description": "Watch your saved offline videos" }
+    { "name": "Downloads", "short_name": "Downloads", "url": "./#/downloads", "description": "Watch your saved offline videos" },
+    { "name": "Create", "short_name": "Create", "url": "./#/create", "description": "Upload a new video" }
   ]
 }

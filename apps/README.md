@@ -93,6 +93,6 @@ that folder on `127.0.0.1` instead (loopback only).
 ## Notes
 
 - These builds are unsigned. Windows SmartScreen may ask you to choose **More info → Run anyway**; Android asks you to allow installing from your browser or file manager.
-- PIXEL AI, uploads, and the cloud library need a connection. The offline Arcade and downloaded videos do not.
+- Uploads, the cloud library, the online-only Game, and Support need a connection. Downloaded videos do not.
 - The APK is signed with the development key in `apps/android/signing/pixeltube.keystore` (password `pixeltube`). Keep that key to ship updates that install over the old app.
 - Source and issues: the PIXELTube repository.

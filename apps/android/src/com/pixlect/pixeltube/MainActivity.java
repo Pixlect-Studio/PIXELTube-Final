@@ -24,7 +24,7 @@ import android.widget.ProgressBar;
  * PIXELTube for Android.
  *
  * A thin, full-screen WebView around the live site so the app always runs
- * the current deployment (feed, uploads, PIXEL AI, Arcade) without shipping
+ * the current deployment (feed, uploads, PIXEL Runner, Support) without shipping
  * a second copy of the frontend.
  */
 public class MainActivity extends Activity {

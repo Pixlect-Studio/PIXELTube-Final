@@ -34,28 +34,151 @@ internal static class Program
     {
         bool silent = HasFlag(args, "--silent") || HasFlag(args, "/S");
         bool noLaunch = HasFlag(args, "--no-launch");
+        Log("Setup started (silent=" + silent + ", noLaunch=" + noLaunch + ").");
+        AppDomain.CurrentDomain.UnhandledException += delegate(object sender, UnhandledExceptionEventArgs e)
+        {
+            Log("Unhandled exception.", e.ExceptionObject as Exception);
+        };
         if (HasFlag(args, "--uninstall"))
         {
-            return Uninstall(silent);
+            try
+            {
+                return Uninstall(silent);
+            }
+            catch (Exception ex)
+            {
+                Log("Uninstall failed.", ex);
+                return 1;
+            }
         }
         if (silent)
         {
             try
             {
                 Install(true, null);
+                Log("Silent install finished.");
                 return 0;
             }
             catch (Exception ex)
             {
-                Console.Error.WriteLine(ex.Message);
+                Log("Silent install failed.", ex);
                 return 1;
             }
         }
 
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
-        Application.Run(new SetupForm(noLaunch));
-        return 0;
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+        Application.ThreadException += delegate(object sender, ThreadExceptionEventArgs e)
+        {
+            Log("UI thread exception.", e.Exception);
+            MessageBox.Show("PIXELTube Setup hit an error.\n\n" + e.Exception.Message +
+                "\n\nDetails were written to:\n" + LogPath,
+                "PIXELTube Setup", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        };
+        try
+        {
+            Application.Run(new SetupForm(noLaunch));
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            Log("Setup window crashed.", ex);
+            MessageBox.Show("PIXELTube Setup hit an error.\n\n" + ex.Message +
+                "\n\nDetails were written to:\n" + LogPath,
+                "PIXELTube Setup", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return 1;
+        }
+    }
+
+    internal static string LogPath
+    {
+        get
+        {
+            try
+            {
+                Directory.CreateDirectory(DestDir);
+                return Path.Combine(DestDir, "setup.log");
+            }
+            catch (Exception)
+            {
+                return Path.Combine(Path.GetTempPath(), "PIXELTube-setup.log");
+            }
+        }
+    }
+
+    internal static void Log(string message, Exception error = null)
+    {
+        try
+        {
+            string line = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + message;
+            if (error != null) line += "\r\n" + error;
+            File.AppendAllText(LogPath, line + Environment.NewLine);
+        }
+        catch (Exception)
+        {
+            // Logging must never be the reason setup fails.
+        }
+    }
+
+    private static void Retry(Action action, int attempts, int delayMs)
+    {
+        Exception last = null;
+        for (int i = 0; i < attempts; i++)
+        {
+            try
+            {
+                action();
+                return;
+            }
+            catch (Exception ex)
+            {
+                last = ex;
+                Log("Retry " + (i + 1) + "/" + attempts + " failed: " + ex.Message);
+                if (i + 1 < attempts) Thread.Sleep(delayMs);
+            }
+        }
+        if (last != null) throw last;
+    }
+
+    /// <summary>
+    /// Move a fully-written file into place. A running PIXELTube.exe cannot be
+    /// deleted on Windows, but it can be renamed; the old image is moved aside
+    /// so the new version can take its path without failing setup.
+    /// </summary>
+    private static void ReplaceFile(string staged, string target)
+    {
+        string backup = null;
+        if (File.Exists(target))
+        {
+            backup = target + ".old-" + DateTime.Now.Ticks;
+            try
+            {
+                File.Move(target, backup);
+                Log("Moved old " + Path.GetFileName(target) + " aside.");
+            }
+            catch (Exception ex)
+            {
+                Log("Could not move old " + Path.GetFileName(target) + " aside; retrying delete.", ex);
+                Retry(delegate { File.Delete(target); }, 10, 500);
+            }
+        }
+
+        try
+        {
+            Retry(delegate { File.Move(staged, target); }, 10, 400);
+        }
+        catch (Exception)
+        {
+            // Put the previous version back rather than leaving no app installed.
+            if (backup != null && !File.Exists(target) && File.Exists(backup))
+            {
+                try { File.Move(backup, target); } catch (Exception) { }
+            }
+            throw;
+        }
+
+        if (backup != null) TryDelete(backup);
     }
 
     private static bool HasFlag(string[] args, string flag)
@@ -69,29 +192,79 @@ internal static class Program
 
     internal static void Install(bool noLaunch, Action<int, string> progress)
     {
+        Log("Install: stopping running app.");
         KillRunningApp();
+        Log("Install: ensuring install folder.");
         Directory.CreateDirectory(DestDir);
+        CleanupStaleFiles();
 
         Report(progress, 8, "Copying PIXELTube...");
-        using (Stream payload = Assembly.GetExecutingAssembly().GetManifestResourceStream(PayloadName))
+        Log("Install: extracting payload.");
+        string stagedExe = DestExe + ".new";
+        string installedExe = DestExe;
+        try
         {
-            if (payload == null) throw new InvalidOperationException("Installer payload is missing.");
-            using (FileStream output = new FileStream(DestExe, FileMode.Create, FileAccess.Write, FileShare.None))
+            using (Stream payload = Assembly.GetExecutingAssembly().GetManifestResourceStream(PayloadName))
             {
-                payload.CopyTo(output);
+                if (payload == null) throw new InvalidOperationException("Installer payload is missing.");
+                using (FileStream output = new FileStream(stagedExe, FileMode.Create, FileAccess.Write, FileShare.None))
+                {
+                    payload.CopyTo(output);
+                    output.Flush(true);
+                }
             }
+            FileInfo staged = new FileInfo(stagedExe);
+            if (!staged.Exists || staged.Length < 1024 * 1024)
+            {
+                throw new IOException("The installer payload did not extract correctly.");
+            }
+
+            // Replace the old executable only after the new one is fully on disk.
+            // If an antivirus scanner still has PIXELTube.exe locked, install a
+            // uniquely named copy and point the shortcuts at it instead of failing.
+            try
+            {
+                ReplaceFile(stagedExe, DestExe);
+                Log("Install: payload copied (" + new FileInfo(DestExe).Length + " bytes).");
+            }
+            catch (Exception ex)
+            {
+                installedExe = Path.Combine(DestDir, "PIXELTube-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") + ".exe");
+                Log("Install: PIXELTube.exe is locked; using " + Path.GetFileName(installedExe) + ".", ex);
+                Retry(delegate { File.Move(stagedExe, installedExe); }, 10, 400);
+                Log("Install: fallback payload copied (" + new FileInfo(installedExe).Length + " bytes).");
+            }
+            CleanupOldVersions(installedExe);
+        }
+        catch (Exception ex)
+        {
+            TryDelete(stagedExe);
+            Log("Install: payload extraction failed.", ex);
+            throw;
         }
 
         Report(progress, 48, "Creating shortcuts...");
         string uninstaller = Path.Combine(DestDir, "Uninstall.exe");
         if (!string.Equals(Application.ExecutablePath, uninstaller, StringComparison.OrdinalIgnoreCase))
         {
-            File.Copy(Application.ExecutablePath, uninstaller, true);
+            string stagedUninstaller = uninstaller + ".new";
+            try
+            {
+                File.Copy(Application.ExecutablePath, stagedUninstaller, true);
+                ReplaceFile(stagedUninstaller, uninstaller);
+                Log("Install: uninstaller copied.");
+            }
+            catch (Exception ex)
+            {
+                TryDelete(stagedUninstaller);
+                Log("Install: uninstaller copy failed (continuing).", ex);
+            }
         }
-        CreateShortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), AppName + ".lnk"));
-        CreateShortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), AppName + ".lnk"));
+        CreateShortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), AppName + ".lnk"), installedExe);
+        CreateShortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), AppName + ".lnk"), installedExe);
 
         Report(progress, 78, "Registering with Windows...");
+        Log("Install: writing uninstall registry entry.");
         using (RegistryKey key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\PIXELTube"))
         {
             if (key != null)
@@ -99,7 +272,7 @@ internal static class Program
                 key.SetValue("DisplayName", AppName);
                 key.SetValue("DisplayVersion", AppVersion);
                 key.SetValue("Publisher", "PIXLECT Studios");
-                key.SetValue("DisplayIcon", DestExe + ",0");
+                key.SetValue("DisplayIcon", installedExe + ",0");
                 key.SetValue("InstallLocation", DestDir);
                 key.SetValue("UninstallString", "\"" + uninstaller + "\" --uninstall");
                 key.SetValue("QuietUninstallString", "\"" + uninstaller + "\" --uninstall --silent");
@@ -110,18 +283,21 @@ internal static class Program
         }
 
         Report(progress, 100, "Installed");
+        Log("Install: complete.");
         if (!noLaunch)
         {
             try
             {
-                Process.Start(new ProcessStartInfo(DestExe)
+                Log("Install: launching app.");
+                Process.Start(new ProcessStartInfo(installedExe)
                 {
                     WorkingDirectory = DestDir,
                     UseShellExecute = true
                 });
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                Log("Install: app launch failed (install still succeeded).", ex);
             }
         }
     }
@@ -162,19 +338,41 @@ internal static class Program
 
     private static void KillRunningApp()
     {
-        Process[] running = Process.GetProcessesByName(AppName);
-        foreach (Process process in running)
+        int current = Process.GetCurrentProcess().Id;
+        foreach (Process process in Process.GetProcesses())
         {
             try
             {
+                if (process.Id == current) continue;
+                if (!process.ProcessName.StartsWith(AppName, StringComparison.OrdinalIgnoreCase)) continue;
                 process.Kill();
-                process.WaitForExit(2000);
+                process.WaitForExit(3000);
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                Log("Could not stop PIXELTube process " + process.Id + ".", ex);
             }
         }
-        if (running.Length > 0) Thread.Sleep(400);
+        // Windows can hold the image lock for a moment after the process exits.
+        for (int i = 0; i < 12; i++)
+        {
+            bool found = false;
+            foreach (Process process in Process.GetProcesses())
+            {
+                try
+                {
+                    if (process.Id != current && process.ProcessName.StartsWith(AppName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        found = true;
+                        break;
+                    }
+                }
+                catch (Exception) { }
+            }
+            if (!found) break;
+            Thread.Sleep(250);
+        }
+        Thread.Sleep(200);
     }
 
     private static void TryDelete(string path)
@@ -188,12 +386,40 @@ internal static class Program
         }
     }
 
+    private static void CleanupStaleFiles()
+    {
+        try
+        {
+            foreach (string file in Directory.GetFiles(DestDir, "*.old-*")) TryDelete(file);
+            foreach (string file in Directory.GetFiles(DestDir, "*.new")) TryDelete(file);
+        }
+        catch (Exception ex)
+        {
+            Log("Could not clean old install files.", ex);
+        }
+    }
+
+    private static void CleanupOldVersions(string activeExe)
+    {
+        try
+        {
+            foreach (string file in Directory.GetFiles(DestDir, "PIXELTube-*.exe"))
+            {
+                if (!string.Equals(file, activeExe, StringComparison.OrdinalIgnoreCase)) TryDelete(file);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log("Could not clean old versions.", ex);
+        }
+    }
+
     private static void Report(Action<int, string> progress, int percent, string message)
     {
         if (progress != null) progress(percent, message);
     }
 
-    private static void CreateShortcut(string linkPath)
+    private static void CreateShortcut(string linkPath, string targetExe)
     {
         object shell = null;
         object shortcut = null;
@@ -204,9 +430,9 @@ internal static class Program
             shell = Activator.CreateInstance(shellType);
             shortcut = shellType.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { linkPath });
             Type shortcutType = shortcut.GetType();
-            shortcutType.InvokeMember("TargetPath", BindingFlags.SetProperty, null, shortcut, new object[] { DestExe });
+            shortcutType.InvokeMember("TargetPath", BindingFlags.SetProperty, null, shortcut, new object[] { targetExe });
             shortcutType.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, shortcut, new object[] { DestDir });
-            shortcutType.InvokeMember("IconLocation", BindingFlags.SetProperty, null, shortcut, new object[] { DestExe + ",0" });
+            shortcutType.InvokeMember("IconLocation", BindingFlags.SetProperty, null, shortcut, new object[] { targetExe + ",0" });
             shortcutType.InvokeMember("Description", BindingFlags.SetProperty, null, shortcut, new object[] { "PIXELTube - the live site in its own window" });
             shortcutType.InvokeMember("Save", BindingFlags.InvokeMethod, null, shortcut, null);
         }
@@ -339,7 +565,8 @@ internal sealed class SetupForm : Form
         }
         catch (Exception ex)
         {
-            _status.Text = "Setup failed: " + ex.Message;
+            Program.Log("Interactive install failed.", ex);
+            _status.Text = "Setup failed: " + ex.Message + " (see setup.log)";
             _install.Enabled = true;
             _close.Enabled = true;
             _launch.Enabled = true;

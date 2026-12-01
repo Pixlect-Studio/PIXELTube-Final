@@ -35,7 +35,7 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
 </script>
 <link rel="icon" type="image/png" href="./logo.png" />
 <!-- Bumped CSS version to force cache refresh -->
-<link rel="stylesheet" href="./styles/styles.css?v=109" />
+<link rel="stylesheet" href="./styles/styles.css?v=111" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Silkscreen:wght@400;700&family=Space+Grotesk:wght@500;700;800&display=swap" rel="stylesheet" />
@@ -305,6 +305,48 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   <span>© 2026 PIXELTube</span>
 </footer>
 
+<div class="support-widget" id="pixSupport" data-open="0" data-online="1">
+  <button class="support-fab" id="supportFab" type="button" aria-expanded="false" aria-controls="supportPanel">
+    <span class="support-fab-glow" aria-hidden="true"></span>
+    <span class="support-fab-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><path d="M4 3h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4v-4H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm3 5v2h10V8H7zm0 4v2h7v-2H7z"/></svg>
+    </span>
+    <span class="support-fab-copy"><b>Support</b><small>Chat with PIXEL</small></span>
+    <span class="support-fab-dot" aria-hidden="true"></span>
+  </button>
+
+  <section class="support-panel" id="supportPanel" role="dialog" aria-modal="false" aria-hidden="true" aria-labelledby="supportTitle">
+    <header class="support-head">
+      <span class="support-avatar" aria-hidden="true">P</span>
+      <div class="support-title">
+        <b id="supportTitle">PIXEL Support</b>
+        <span class="support-status" id="supportStatus" data-online="1"><i></i><span>Online</span></span>
+      </div>
+      <div class="support-tools">
+        <button class="support-tool" id="supportReload" type="button" title="Reload chat" aria-label="Reload chat">
+          <svg viewBox="0 0 24 24"><path d="M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h8V3z"/></svg>
+        </button>
+        <button class="support-tool" id="supportClose" type="button" title="Close support" aria-label="Close support">
+          <svg viewBox="0 0 24 24"><path d="M18.3 5.7 12 12l6.3 6.3-1.4 1.4L10.6 13.4 4.3 19.7 2.9 18.3 9.2 12 2.9 5.7 4.3 4.3l6.3 6.3 6.3-6.3z"/></svg>
+        </button>
+      </div>
+    </header>
+    <div class="support-body">
+      <div class="support-loading" id="supportLoading"><span class="support-spinner"></span><span>Connecting to support...</span></div>
+      <iframe id="supportFrame" class="support-frame" title="PIXELTube support chat" data-src="https://embeddable.live/embed/Ei97zOshiy" loading="lazy" allow="clipboard-write; microphone; autoplay" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+      <div class="support-offline" id="supportOffline" hidden>
+        <span class="support-offline-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M2.3 3.7 1 5l3.3 3.3A10 10 0 0 0 2 12s3.6 7 10 7c1.4 0 2.7-.3 3.9-.8L20 22.3l1.3-1.3zM12 5c6.4 0 10 7 10 7a19 19 0 0 1-2.2 3.1l-2.6-2.6A5 5 0 0 0 9.5 7.2L7.1 4.8A11 11 0 0 1 12 5zm0 11a4 4 0 0 1-4-4c0-.6.1-1.1.3-1.6l1.6 1.6a2.5 2.5 0 0 0 3.1 3.1l1.6 1.6c-.5.2-1 .3-1.6.3z"/></svg>
+        </span>
+        <b>Support needs a connection</b>
+        <p>Reconnect to Wi-Fi or mobile data, then try again. The support chat runs in the cloud.</p>
+        <button class="btn-primary" id="supportRetry" type="button">Try again</button>
+      </div>
+    </div>
+    <p class="support-note">Do not share passwords or payment details with support.</p>
+  </section>
+</div>
+
 <div id="toast"></div>
 <div id="modalRoot"></div>
 
@@ -314,11 +356,11 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
 
 <script src="https://cdn.jsdelivr.net/npm/tus-js-client@4.1.0/dist/tus.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
-<script type="module" src="./js/main.js?v=105"></script>
+<script type="module" src="./js/main.js?v=107"></script>
 <script src="./js/login.js?v=101" defer></script>
 <script>
-/* Last-resort screen: if the module graph cannot load (offline first run,
-   blocked CDN), the Arcade is still reachable instead of a blank page. */
+/* Last-resort screen when the module graph cannot load (offline first run
+   or a blocked CDN). The game and support chat both need a connection. */
 (function () {
   var shown = false;
   window.PIXELTubeOffline = function () {
@@ -334,9 +376,8 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
     view.innerHTML = '<div class="empty">' +
       '<div class="big" aria-hidden="true">📡</div>' +
       '<h2>PIXELTube could not finish loading</h2>' +
-      '<p>You may be offline, or a script CDN is blocked. The video feed needs a connection — the Arcade does not.</p>' +
-      '<a class="btn-primary" href="./arcade.html">Play the offline Arcade</a> ' +
-      '<button class="btn-secondary" type="button" data-retry>Retry</button>' +
+      '<p>You may be offline, or a script CDN is blocked. The feed, game and support chat all need a connection.</p>' +
+      '<button class="btn-primary" type="button" data-retry>Retry connection</button>' +
       '</div>';
     var retry = view.querySelector('[data-retry]');
     if (retry) retry.addEventListener('click', function () { location.reload(); });

@@ -28,7 +28,6 @@ VERSION = "1.2.0"
 
 WEB_FILES = [
     "index.html",
-    "arcade.html",
     "creator.html",
     "admin.html",
     "manifest.webmanifest",

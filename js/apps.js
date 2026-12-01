@@ -222,7 +222,7 @@ export function openDownloadApp() {
           <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z"/></svg>
         </button>
         <h2>Download PIXELTube</h2>
-        <p class="lede">Pick your platform. Every build opens the same live PIXELTube at <b>www.pixeltube.pixlect-studios.com</b>, and the Arcade stays playable without Wi-Fi.</p>
+        <p class="lede">Pick your platform. Every build opens the same live PIXELTube at <b>www.pixeltube.pixlect-studios.com</b>, and the support chat is one tap away.</p>
 
         <div class="dl-detected">Detected: <b>${platformName(detected)}</b>${suggestion === 'pwa' ? ' — the PWA is the fastest route.' : ' — highlighted below.'}</div>
 

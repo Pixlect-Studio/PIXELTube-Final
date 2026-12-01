@@ -1,14 +1,14 @@
 /* PIXELTube service worker
    - caches the app JS (cache-first)
-   - caches the app shell (HTML, CSS, icons) so the installed app and the
-     offline Arcade open without a network
+   - caches the app shell (HTML, CSS, icons) so the installed app opens
+     without a network
    - keeps the offline video download range handler
 */
-const CACHE_NAME = 'pixeltube-app-js-v26';
-const SHELL_CACHE = 'pixeltube-shell-v26';
+const CACHE_NAME = 'pixeltube-app-js-v28';
+const SHELL_CACHE = 'pixeltube-shell-v28';
 
 const APP_SCRIPTS = [
-  './js/main.js?v=105',
+  './js/main.js?v=107',
   './js/helpers.js',
   './js/storage.js?v=106',
   './js/env.js',
@@ -21,16 +21,15 @@ const APP_SCRIPTS = [
   './js/offline.js',
   './js/login.js?v=101',
   './js/settings.js?v=103',
-  './js/arcade.js?v=102',
+  './js/game.js?v=2',
   './js/apps.js?v=104',
-  './js/ai.js?v=101'
+  './js/ai.js?v=102'
 ];
 
 const SHELL_ASSETS = [
   './',
   './index.html',
-  './arcade.html',
-  './styles/styles.css?v=109',
+  './styles/styles.css?v=111',
   './logo.png',
   './manifest.webmanifest',
   './icons/icon-192.png',

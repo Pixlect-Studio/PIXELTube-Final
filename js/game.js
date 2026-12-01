@@ -1,8 +1,8 @@
 /* ============================================================
-   PIXEL Arcade — "PIXEL Runner"
-   A self-contained, offline-first mini game. No network, no
-   external assets: canvas pixel art + WebAudio blips + localStorage.
-   Route: #/arcade   (also used by the "Arcade" shortcut in the app)
+   PIXEL Runner
+   Online-only mini game. The canvas and sound are local, but the
+   route only unlocks while PIXELTube has a connection.
+   Route: #/game
    ============================================================ */
 
 const BEST_KEY = 'pixeltube:arcade:best';
@@ -51,17 +51,16 @@ function iconSound(on) {
 /* ============================================================
    VIEW
    ============================================================ */
-export function viewArcade() {
+export function viewGame() {
   const best = readNumber(BEST_KEY, 0);
   return `
   <div class="page-head arcade-head">
     <div class="arcade-heading">
-      <h1>PIXEL Arcade</h1>
-      <p>Runs entirely on this device — no Wi-Fi required.</p>
+      <h1>PIXEL Runner</h1>
+      <p>Jump the glitch blocks and grab play coins. Available while you're online.</p>
     </div>
     <div class="arcade-head-tools">
-      <a class="arcade-standalone" href="./arcade.html" target="_blank" rel="noopener">Standalone window ↗</a>
-      <span class="arcade-net" id="arcadeNet" data-online="1"><i></i><span>Offline ready</span></span>
+      <span class="arcade-net" id="arcadeNet" data-online="1"><i></i><span>Connected</span></span>
     </div>
   </div>
 
@@ -93,14 +92,14 @@ export function viewArcade() {
   <section class="arcade-tips">
     <div class="arcade-tip"><b>One button</b><span>Jump over corrupt blocks. Hold to jump higher.</span></div>
     <div class="arcade-tip"><b>Play coins</b><span>Each ▶ coin is +15. Ride the arc over tall blocks.</span></div>
-    <div class="arcade-tip"><b>Truly offline</b><span>Once the app is loaded, the game never needs a connection.</span></div>
+    <div class="arcade-tip"><b>Online only</b><span>The game appears when you have a Wi-Fi or internet connection.</span></div>
   </section>`;
 }
 
 /* ============================================================
    GAME
    ============================================================ */
-export function initArcade(root) {
+export function initGame(root) {
   if (!root) return function () {};
   const canvas = root.querySelector('#arcadeCanvas');
   const overlay = root.querySelector('#arcadeOverlay');
@@ -265,7 +264,7 @@ export function initArcade(root) {
   function overlayHTML(kind) {
     if (kind === 'ready') {
       return `<div class="arcade-panel">
-        <span class="arcade-kicker">Offline mini game</span>
+        <span class="arcade-kicker">Online mini game</span>
         <h2>PIXEL RUNNER</h2>
         <p>Jump the glitch blocks, grab the play coins, and keep the stream alive.</p>
         <button class="btn-primary arcade-cta" id="arcadeStart" type="button">▶ Start run</button>
@@ -740,7 +739,8 @@ export function initArcade(root) {
     if (!netEl) return;
     const online = navigator.onLine;
     netEl.dataset.online = online ? '1' : '0';
-    netEl.querySelector('span').textContent = online ? 'Offline ready' : 'Playing offline';
+    const label = netEl.querySelector('span');
+    if (label) label.textContent = online ? 'Connected' : 'Connection lost';
   }
 
   /* ---------- wiring ---------- */

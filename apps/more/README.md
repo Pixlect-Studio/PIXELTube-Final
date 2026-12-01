@@ -4,7 +4,7 @@
 
 1. Open PIXELTube in Chrome.
 2. **⋮ → Add to Home screen → Install**.
-3. The app gets its own icon and window; the Arcade works offline.
+3. The app gets its own icon and window; downloaded videos work offline.
 
 Chrome may offer an install banner automatically once you have visited a couple of
 times.
@@ -21,7 +21,7 @@ videos play from the Downloads tab while the app is open.
 
 1. Open the PIXELTube address in **Silk** (Fire TV) or the TV's Chromium browser.
 2. Add it to the home row / favorites.
-3. A Bluetooth or TV remote works for browsing; the Arcade needs a tap or a
+3. A Bluetooth or TV remote works for browsing; the Game needs a tap or a
    Space/Enter key, so a remote with a select button is enough.
 
 Casting from the phone app is the easiest way to watch on a TV.

@@ -13,6 +13,11 @@ Python install, and no Java.
    <https://www.pixeltube.pixlect-studios.com> in a chrome-less Chrome/Edge
    window, so it always runs the current site.
 
+Setup is safe to run again to repair or update an install. If something is still
+holding the old `PIXELTube.exe` open (usually an antivirus scan), setup installs a
+uniquely named copy instead of failing. Details go to
+`%LOCALAPPDATA%\PIXELTube\setup.log`.
+
 ## Portable ZIP
 
 1. Download `PIXELTube-Windows.zip` and extract it (right-click → **Extract All**).
@@ -33,5 +38,5 @@ simply be deleted; remove the shared runtime with:
 Remove-Item -Recurse -Force "$env:LOCALAPPDATA\PIXELTube"
 ```
 
-Your account, watch history, and Arcade best score live in the browser profile
-(and the cloud for signed-in accounts), not in the install folder.
+Your account, watch history, and PIXEL Runner best score live in the browser
+profile (and the cloud for signed-in accounts), not in the install folder.
