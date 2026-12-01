@@ -302,6 +302,7 @@
     { id: 2, code: 'CYBER GLITCH MATRIX', subtitle: 'NEURAL STREAM PROTOCOL // ONLINE', animClass: 'anim-glitch', emblemDelay: 450, wordmarkDelay: 880, underlineDelay: 1420, flashAt: 460 },
     { id: 3, code: 'WARP SPEED STARFIELD', subtitle: 'HYPERSPACE OPTICAL TRANSMISSION', animClass: 'anim-warp', emblemDelay: 880, wordmarkDelay: 1250, underlineDelay: 1700, flashAt: 900 },
     { id: 4, code: 'NEON LASER ETCH', subtitle: 'SYNTHWAVE VECTOR PROJECTION', animClass: 'anim-laser', emblemDelay: 680, wordmarkDelay: 1120, underlineDelay: 1600, flashAt: 700 },
+    { id: 5, code: 'PIXEL TUBE ASSEMBLY', subtitle: 'Line • O • P • PIXELTube', animClass: 'anim-assembly', emblemDelay: 800, wordmarkDelay: 1500, underlineDelay: 2200, flashAt: 9999 },
     { id: 5, code: 'RETRO INVASION', subtitle: 'PIXEL DEFENSE SYSTEM ONLINE', animClass: 'anim-invasion', emblemDelay: 700, wordmarkDelay: 1300, underlineDelay: 1900, flashAt: 2600 },
   ];
 
@@ -708,6 +709,20 @@
     activeTimers.push(setTimeout(() => {
       if (chosenIndex === 2) {
         scrambleWordmarkDecode(chars);
+      } else if (chosenIndex === 5) {
+        /* New boot: line -> O -> P -> PIXELTube assembly */
+        chars.forEach((c) => { c.classList.remove('visible'); c.style.opacity = '0'; });
+        const pChar = chars.find(c => c.dataset.target === 'P');
+        if (pChar) { pChar.classList.add('visible'); pChar.style.opacity = '1'; }
+        activeTimers.push(setTimeout(() => {
+          const order = ['I', 'X', 'E', 'L', 'T', 'u', 'b', 'e'];
+          order.forEach((target, idx) => {
+            activeTimers.push(setTimeout(() => {
+              const char = chars.find(c => c.dataset.target === target);
+              if (char) { char.classList.add('visible'); char.style.opacity = '1'; }
+            }, idx * 100));
+          });
+        }, 800));
       } else {
         chars.forEach((charEl, idx) => {
           activeTimers.push(setTimeout(() => charEl.classList.add('visible'), idx * 55));

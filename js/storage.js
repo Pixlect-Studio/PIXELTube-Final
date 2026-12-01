@@ -22,13 +22,13 @@ import { loadEnv, getEnv, apiBase } from './env.js';
 import {
   FIREBASE_DATASET02,
   FIREBASE_DATASET03,
-  RTDB_FALLBACK_ORDER
+  RTDB_FALLBACK_ORDER,
+  FIREBASE_DATASET02_DB,
+  FIREBASE_DATASET03_DB
 } from './firebase-configs';
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getDatabase, ref, set, get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
-const FIREBASE_DATASET02_DB = getDatabase(initializeApp(FIREBASE_DATASET02, 'dataset02-storage'));
-const FIREBASE_DATASET03_DB = getDatabase(initializeApp(FIREBASE_DATASET03, 'dataset03-storage'));
 
 /* ------------------------------------------------------------
    Upload plans

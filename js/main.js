@@ -30,8 +30,6 @@ import { viewPrivacy, viewTerms, viewGuidelines } from './legal.js';
 import { viewGame, initGame } from './game.js?v=2';
 import { initSupport } from './ai.js?v=102';
 import './apps.js?v=104';
-import { FIREBASE_DATASET02_DB, FIREBASE_DATASET03_DB } from './firebase-configs.js';
-
 import {
   FIREBASE_PRIMARY,
   FIREBASE_BACKUP,
@@ -39,14 +37,12 @@ import {
   FIREBASE_DATASET02,
   FIREBASE_DATASET03,
   SUPABASE_PRIMARY,
-  RTDB_FALLBACK_ORDER
+  RTDB_FALLBACK_ORDER,
+  FIREBASE_DATASET02_DB,
+  FIREBASE_DATASET03_DB
 } from './firebase-configs.js';
 
-const FIREBASE_DATASET02_APP = initializeApp(FIREBASE_DATASET02, 'dataset02');
-const FIREBASE_DATASET02_DB = getDatabase(FIREBASE_DATASET02_APP);
 
-const FIREBASE_DATASET03_APP = initializeApp(FIREBASE_DATASET03, 'dataset03');
-const FIREBASE_DATASET03_DB = getDatabase(FIREBASE_DATASET03_APP);;
 const MAX_LONG_BYTES   = storage.MAX_LONG_UPLOAD_BYTES;
 const MAX_MINI_BYTES   = storage.MAX_MINI_UPLOAD_BYTES;
 const BASE_UPLOAD_BYTES   = storage.BASE_UPLOAD_BYTES;

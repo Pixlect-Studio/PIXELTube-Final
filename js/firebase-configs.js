@@ -67,3 +67,10 @@ export const SUPABASE_PRIMARY = {
 
 /** Upload order when Bunny is out of quota / unavailable. */
 export const RTDB_FALLBACK_ORDER = ['dataset02', 'dataset03'];
+
+
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getDatabase } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+export const FIREBASE_DATASET02_DB = getDatabase(initializeApp(FIREBASE_DATASET02, 'dataset02'));
+export const FIREBASE_DATASET03_DB = getDatabase(initializeApp(FIREBASE_DATASET03, 'dataset03'));
