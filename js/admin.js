@@ -51,6 +51,7 @@ export function viewAdmin(ctx, sub) {
     case 'embed':     return viewAdminEmbed(ctx);
     case 'suspended': return viewAdminSuspended(ctx);
     case 'users':     return viewAdminUsers(ctx);
+    case 'database':  return viewAdminDatabase(ctx);
     case 'search':    return viewAdminSearch(ctx);
     default:          return viewAdminReports(ctx);
   }
@@ -65,10 +66,19 @@ function adminWrap(ctx, active, contentHTML) {
   
   // Combine hardcoded + database admins for the count
   const dbAdmins = Object.keys(ctx.state.admins || {}).length;
-  const adminCount = dbAdmins + 3; 
+  const adminCount = dbAdmins + 3;
+  
+  // News banner HTML (hidden by default, shown after 5.7s)
+  const newsBanner = `
+    <div id="adminNewsBanner" style="position:fixed; top:0; left:0; right:0; background:var(--accent); color:var(--accent-foreground); padding:12px 16px; text-align:center; z-index:9999; opacity:0; transition:opacity 0.5s ease; font-size:14px;">
+      <div style="font-weight:600;">📢 Update</div>
+      <div>Want More Videos? <a href="https://www.flickhub.lovable.app" style="color:var(--accent-foreground); text-decoration:underline;" target="_blank">Check out FlickHub</a></div>
+    </div>
+  `; 
 
   const nav = [
     { id: 'reports',   label: 'Reported Videos', href: '#/admin',           count: pending },
+    { id: 'database',  label: 'Databases',      href: '#/admin/database', count: 0 },
     { id: 'videos',    label: 'Videos',          href: '#/admin/videos' },
     { id: 'admins',    label: 'Admins',          href: '#/admin/admins',    count: adminCount },
     { id: 'embed',     label: 'Embed Support',   href: '#/admin/embed' },
@@ -76,7 +86,7 @@ function adminWrap(ctx, active, contentHTML) {
     { id: 'users',     label: 'All channels',    href: '#/admin/users' }
   ];
 
-  return `
+  return `${newsBanner}
     <div class="admin-shell">
       <aside class="admin-sidebar">
         <div class="admin-badge">
@@ -264,6 +274,52 @@ function viewAdminUsers(ctx) {
   return adminWrap(ctx, 'users', `<div class="admin-head"><h1>All channels</h1></div><section class="admin-section">${rows}</section>`);
 }
 
+function viewAdminDatabase(ctx) {
+  const dbType = ctx.state?.databaseType || 'local';
+  const dbStatus = dbType === 'supabase' ? 'Supabase: Active' : dbType === 'bunny' ? 'Bunny CDN: Active' : 'Firebase: Active';
+  const rows = [
+    { key: 'videos', label: 'Videos', count: Object.keys(ctx.state.videos || {}).length },
+    { key: 'channels', label: 'Channels', count: Object.keys(ctx.state.channels || {}).length },
+    { key: 'reports', label: 'Reports', count: Object.keys(ctx.state.reports || {}).length },
+  ].map(item => `
+    <div class="admin-row">
+      <div class="admin-icon">📊</div>
+      <div class="admin-info">
+        <div class="admin-title">${item.label}</div>
+        <div class="admin-meta">${item.count} entries</div>
+      </div>
+      <div class="admin-actions">
+        <span class="db-badge" style="background:${dbType === 'supabase' ? 'var(--accent)' : dbType === 'bunny' ? 'var(--warn)' : 'var(--primary)'};color:${dbType === 'supabase' ? 'var(--accent-foreground)' : dbType === 'bunny' ? 'var(--warn-foreground)' : 'var(--primary-foreground)'}">${dbType === 'supabase' ? 'Supabase' : dbType === 'bunny' ? 'Bunny' : 'Firebase'}</span>
+      </div>
+    </div>`).join('');
+  
+  const dbSelectHtml = `
+    <div class="db-selector" style="margin:20px 0; padding:12px; background:var(--surface); border-radius:8px; border:1px solid var(--line);">
+      <div style="font-weight:600; margin-bottom:8px; font-size:13px">Select Database Backend</div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap">
+        <button class="db-btn ${dbType === 'local' ? 'active' : ''}" data-db-type="local">Local</button>
+        <button class="db-btn ${dbType === 'firebase' ? 'active' : ''}" data-db-type="firebase">Firebase</button>
+        <button class="db-btn ${dbType === 'supabase' ? 'active' : ''}" data-db-type="supabase">Supabase</button>
+        <button class="db-btn ${dbType === 'bunny' ? 'active' : ''}" data-db-type="bunny">Bunny CDN</button>
+      </div>
+    </div>`;
+  
+  return adminWrap(ctx, 'database', `
+    <div class="admin-head">
+      <h1>Database Management</h1>
+      <p>Current backend: <strong>${dbStatus}</strong></p>
+    </div>
+    ${dbSelectHtml}
+    <section class="admin-section">
+      ${rows}
+    </section>
+  `);
+}
+
 function viewAdminSearch(ctx) {
   return adminWrap(ctx, 'search', `<div class="admin-head"><h1>Search</h1><p>Use the main site search.</p></div>`);
-}
+
+  setTimeout(() => {
+  const banner = document.getElementById('adminNewsBanner');
+  if (banner) { banner.style.opacity = '1'; }
+}, 5700);

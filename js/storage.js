@@ -19,6 +19,16 @@
      capabilities                    ← static capability snapshot
    ============================================================ */
 import { loadEnv, getEnv, apiBase } from './env.js';
+import {
+  FIREBASE_DATASET02,
+  FIREBASE_DATASET03,
+  RTDB_FALLBACK_ORDER
+} from './firebase-configs';
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getDatabase, ref, set, get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+const FIREBASE_DATASET02_DB = getDatabase(initializeApp(FIREBASE_DATASET02, 'dataset02-storage'));
+const FIREBASE_DATASET03_DB = getDatabase(initializeApp(FIREBASE_DATASET03, 'dataset03-storage'));
 
 /* ------------------------------------------------------------
    Upload plans
@@ -245,6 +255,7 @@ export const capabilities = {
 
 function refreshCapabilities() {
   capabilities.bunnyUploads = !!(BUNNY_LIBRARY_ID && BUNNY_API_KEY && BUNNY_CDN_HOST);
+capabilities.rtdbFallbackUploads = true;  // Try RTDB when Bunny fails
   capabilities.cdnPlayback  = !!BUNNY_CDN_HOST;
 }
 loadEnv().then(refreshCapabilities).catch(() => {});
@@ -458,6 +469,8 @@ async function readStoredSrc(ctx, vid) {
 }
 
 export async function uploadVideo(ctx, file, vid, kind, onProgress) {
+  let storedSrc = '';
+  let srcBackend = null;
   const uid = ctx.PIXLECT?.user?.uid;
   if (!uid) throw new Error('Not signed in');
 
@@ -490,7 +503,30 @@ export async function uploadVideo(ctx, file, vid, kind, onProgress) {
       });
       return { storedSrc: videoId, srcBackend: 'bunny' };
     } catch (e) {
-      console.warn('[storage] Bunny upload failed, falling back to Firebase:', e?.message);
+      console.warn('[storage] Bunny upload failed, falling back to RTDB/Firebase:', e?.message);
+      try {
+        const dataUrl = await fileToDataURL(file);
+        try {
+          const db02Ref = ref(FIREBASE_DATASET02_DB, 'pixeltube/videos/' + vid);
+          await set(db02Ref, { storedSrc: dataUrl, ts: Date.now() });
+          storedSrc = dataUrl;
+          srcBackend = 'rtdb02';
+          console.log('[storage] Uploaded to RTDB dataset 02');
+        } catch (e02) {
+          console.warn('[storage] RTDB dataset 02 upload failed:', e02?.message);
+          try {
+            const db03Ref = ref(FIREBASE_DATASET03_DB, 'pixeltube/videos/' + vid);
+            await set(db03Ref, { storedSrc: dataUrl, ts: Date.now() });
+            storedSrc = dataUrl;
+            srcBackend = 'rtdb03';
+            console.log('[storage] Uploaded to RTDB dataset 03');
+          } catch (e03) {
+            console.warn('[storage] RTDB dataset 03 upload failed:', e03?.message);
+          }
+        }
+      } catch (eRTDB) {
+        console.warn('[storage] RTDB fallback failed:', eRTDB?.message);
+      }
     }
   } else {
     console.warn('[storage] Bunny not configured — using Firebase base64 fallback');

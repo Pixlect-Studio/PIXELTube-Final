@@ -30,44 +30,23 @@ import { viewPrivacy, viewTerms, viewGuidelines } from './legal.js';
 import { viewGame, initGame } from './game.js?v=2';
 import { initSupport } from './ai.js?v=102';
 import './apps.js?v=104';
+import { FIREBASE_DATASET02_DB, FIREBASE_DATASET03_DB } from './firebase-configs.js';
 
-/* ============================================================
-   FIREBASE CONFIGS
-   ============================================================ */
-const FIREBASE_PRIMARY = {
-  apiKey: "AIzaSyBLc2W7w4F0XSnsNlHbmlaSyM982Ha2bhM",
-  authDomain: "the-amazing-digital-fanbase.firebaseapp.com",
-  databaseURL: "https://the-amazing-digital-fanbase-default-rtdb.firebaseio.com",
-  projectId: "the-amazing-digital-fanbase",
-  storageBucket: "the-amazing-digital-fanbase.firebasestorage.app",
-  messagingSenderId: "899632202736",
-  appId: "1:899632202736:web:3b6de3d2e312bd6d6b5335"
-};
+import {
+  FIREBASE_PRIMARY,
+  FIREBASE_BACKUP,
+  FIREBASE_STATS,
+  FIREBASE_DATASET02,
+  FIREBASE_DATASET03,
+  SUPABASE_PRIMARY,
+  RTDB_FALLBACK_ORDER
+} from './firebase-configs.js';
 
-const FIREBASE_BACKUP = {
-  apiKey: "AIzaSyDrhgWrgdhGb4z3w91bOXDb-LWlLYDEw7A",
-  authDomain: "mass-control.firebaseapp.com",
-  databaseURL: "https://mass-control-default-rtdb.firebaseio.com",
-  projectId: "mass-control",
-  storageBucket: "mass-control.firebasestorage.app",
-  messagingSenderId: "946293545012",
-  appId: "1:946293545012:web:2da37c440910d239dc5261"
-};
+const FIREBASE_DATASET02_APP = initializeApp(FIREBASE_DATASET02, 'dataset02');
+const FIREBASE_DATASET02_DB = getDatabase(FIREBASE_DATASET02_APP);
 
-const FIREBASE_STATS = {
-  apiKey: "AIzaSyC_RoYfDWEEws0Byx_79QCOoQXARpjUp60",
-  authDomain: "pixquiz-5fd01.firebaseapp.com",
-  databaseURL: "https://pixquiz-5fd01-default-rtdb.firebaseio.com",
-  projectId: "pixquiz-5fd01",
-  storageBucket: "pixquiz-5fd01.firebasestorage.app",
-  messagingSenderId: "838894677501",
-  appId: "1:838894677501:web:489511ad3ddb1294547d94"
-};
-
-const SUPABASE_PRIMARY = {
-  url: 'https://finuvmxyymhfvmscmgac.supabase.co',
-  key: 'sb_publishable_UAbpVV0jSe2h6aPkbYEgtw_kWzaT7qt'
-};
+const FIREBASE_DATASET03_APP = initializeApp(FIREBASE_DATASET03, 'dataset03');
+const FIREBASE_DATASET03_DB = getDatabase(FIREBASE_DATASET03_APP);;
 const MAX_LONG_BYTES   = storage.MAX_LONG_UPLOAD_BYTES;
 const MAX_MINI_BYTES   = storage.MAX_MINI_UPLOAD_BYTES;
 const BASE_UPLOAD_BYTES   = storage.BASE_UPLOAD_BYTES;
@@ -918,6 +897,7 @@ async function hydrateVideosInView(root) {
         const attached = await attachPlaybackSource(v, url, offlineSource?.isHls || false);
         const loading = v.parentElement.querySelector('.loading');
         if (loading && attached) loading.remove();
+        initCustomPlayer(v);
       } else {
         const loading = v.parentElement.querySelector('.loading');
         if (loading) loading.textContent = 'Video source unavailable';
@@ -1428,7 +1408,7 @@ function renderSidebar() {
     <a class="nav ${page === 'subs' ? 'active' : ''}" href="#/subs">${ICONS.subs} Subscriptions <span class="count">${subIds.length || ''}</span></a>
     <a class="nav ${page === 'liked' ? 'active' : ''}" href="#/liked">${ICONS.like} Liked <span class="count">${likeCount || ''}</span></a>
     <a class="nav ${page === 'downloads' ? 'active' : ''}" href="#/downloads">↓ Downloads <span class="count">${offlineDownloads().length || ''}</span></a>
-    ${navigator.onLine ? `<a class="nav ${page === 'game' ? 'active' : ''}" href="#/game">${ICONS.game} Game <span class="count">WI-FI</span></a>` : ''}
+    ${!navigator.onLine ? `<a class="nav ${page === 'game' ? 'active' : ''}" href="#/game">${ICONS.game} Game <span class="count">NO WIFI</span></a>` : ''}
     <a class="nav pro-upgrade ${page === 'pro' ? 'active' : ''}" href="#/pro">✦ Upgrade</a>
     <a class="nav ${page === 'create' ? 'active' : ''}" href="#/create">${ICONS.create} Create</a>
     ${PIXLECT.user && active ? `<a class="nav ${page === 'studio' ? 'active' : ''}" href="#/studio">Studio</a>` : ''}
@@ -1511,7 +1491,7 @@ function render(force = false) {
   else if (page === 'terms')     view.innerHTML = viewTerms();
   else if (page === 'guidelines')view.innerHTML = viewGuidelines();
   else if (page === 'game') {
-    if (!navigator.onLine) view.innerHTML = emptyState('📡', 'Game needs a connection', 'PIXEL Runner appears when you have Wi-Fi or internet. Reconnect and try again.', `<a class="btn-ghost" href="#/">Back to Feed</a>`);
+    if (navigator.onLine) view.innerHTML = emptyState('📶', 'Game is offline only', 'PIXEL Runner appears only when you have no Wi-Fi/internet. Turn off connection to play.', `<a class="btn-ghost" href="#/">Back to Feed</a>`);
     else { view.innerHTML = viewGame(); initGame(view); }
   }
   else                           view.innerHTML = viewFeed(CTX);
@@ -1760,7 +1740,7 @@ function viewWatch(ctx, vid) {
   const deleteBtn = canDelete ? `<button class="pill" data-action="del-video" data-video="${esc(vid)}" type="button" style="color:var(--accent)"><svg viewBox="0 0 24 24"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6zM19 4h-3.5l-1-1h-5l-1 1H5v2h14z"/></svg>Delete</button>` : '';
   const adminTag = isAdmin() ? `<span style="display:inline-flex;align-items:center;gap:4px;margin-left:8px;font-size:10.5px;font-weight:800;letter-spacing:.5px;color:var(--warn);background:rgba(251,191,36,.12);padding:3px 8px;border-radius:99px;border:1px solid rgba(251,191,36,.35)">ADMIN</span>` : '';
 
-  return `<div class="watch"><div>${['pending', 'ignored', 'disapproved'].includes(String(v.reviewStatus || '').toLowerCase()) && (isMine || isAdmin()) ? `<div class="admin-note" role="status" style="margin:0 0 12px;padding:14px"><b>Review status: ${esc(String(v.reviewStatus).toUpperCase())}</b>${v.reviewReason ? `<div>${esc(v.reviewReason)}</div>` : ''}${v.reviewStatus === 'pending' || v.reviewStatus === 'ignored' ? '<div>This video is not public while it awaits approval.</div>' : '<div>This video remains private after disapproval.</div>'}</div>` : ''}<div class="player"><div class="loading">Loading video…</div><video data-vid="${esc(vid)}" controls autoplay playsinline referrerpolicy="origin" poster="${esc(v.thumb || '')}"></video></div><h1 class="w-title">${esc(v.title)}</h1><div class="w-row"><div class="w-chan">${avatarHTML(c, 'lg')}<div style="min-width:0"><a class="nm" href="#/channel/${esc(c.id)}">${esc(c.name)} ${c.verified ? '<span class="admin-verified" title="Verified channel">✓</span>' : ''}</a>${adminTag}<div class="sb" data-dyn="subcount" data-channel="${esc(c.id)}">${fmt(subsOf(c.id))} subscribers</div></div></div><button class="btn-sub ${subbed ? 'subbed' : ''}" data-action="sub" data-channel="${esc(c.id)}" data-dyn="sub" type="button">${subbed ? 'Subscribed' : 'Subscribe'}</button><button class="pill ${liked ? 'active' : ''}" data-action="like" data-video="${esc(vid)}" data-dyn="like" type="button"><svg viewBox="0 0 24 24"><path d="M2 20h3V9H2zm19.8-9.4c0-.9-.7-1.6-1.6-1.6h-5l.8-3.9.03-.3c0-.3-.1-.6-.3-.8L14.9 3 9.4 8.6c-.3.2-.4.6-.4.9V18c0 .9.7 1.6 1.6 1.6h7.2c.7 0 1.2-.4 1.4-1l2.4-5.7c.1-.2.1-.4.1-.6z"/></svg><span class="lbl">${fmt(likesOf(vid))}</span></button><button class="pill ${disliked ? 'active' : ''}" data-action="dislike" data-video="${esc(vid)}" data-dyn="dislike" type="button"><svg viewBox="0 0 24 24"><path d="M2 4h3v11H2zm19.8 9.4c0 .9-.7 1.6-1.6 1.6h-5l.8 3.9.03.3c0 .3-.1.6-.3.8L14.9 21l-5.5-5.6c-.3-.2-.4-.6-.4-.9V6c0-.9.7-1.6 1.6-1.6h7.2c.7 0 1.2.4 1.4 1l2.4 5.7c.1.2.1.4.1.6z"/></svg><span class="lbl">${fmt(dislikesOf(vid))}</span></button>${plMenu}<button class="pill" data-action="share" data-video="${esc(vid)}" type="button"><svg viewBox="0 0 24 24"><path d="M14 9V5l7 7-7 7v-4.1C9.5 12.9 5.6 14.4 3 18c.5-4.5 2.9-8 11-9z"/></svg>Share</button><button class="pill" data-action="${isOfflineDownloaded(vid) ? 'offline-remove' : 'offline-save'}" data-video="${esc(vid)}" type="button">${isOfflineDownloaded(vid) ? 'Saved offline' : 'Download offline'}</button>${reportBtn}${deleteBtn}</div><div class="desc"><span class="stats"><span data-dyn="views" data-video="${esc(vid)}">${fmt(viewsOf(vid))} views</span>· ${esc(timeAgo(v.createdAt))} · ${fmt(likesOf(vid))} likes · ${fmt(dislikesOf(vid))} dislikes · ${v.kind === 'mini' ? 'Mini' : 'Long'}</span>${esc(v.desc || '')}</div><section class="comments"><h2>Comments</h2>${commentForm}<div class="comment-list" id="commentList"><div class="no-comments">Loading comments…</div></div></section></div><aside class="upnext"><h2>Up next</h2>${upNext.length ? upNext.map(x => { const xc = chanOf(x.id); return `<a class="mini-card" href="#/watch/${esc(x.id)}"><div class="t">${thumbHTML(x)}<span class="dur">${esc(x.dur)}</span></div><div style="min-width:0"><h4>${esc(x.title)}</h4><div class="sub">${esc(xc.name)}</div><div class="sub">${fmt(x.views)} views · ${esc(timeAgo(x.createdAt))}</div></div></a>`; }).join('') : `<div class="no-comments">No other videos yet.</div>`}</aside></div>`;
+  return `<div class="watch"><div>${['pending', 'ignored', 'disapproved'].includes(String(v.reviewStatus || '').toLowerCase()) && (isMine || isAdmin()) ? `<div class="admin-note" role="status" style="margin:0 0 12px;padding:14px"><b>Review status: ${esc(String(v.reviewStatus).toUpperCase())}</b>${v.reviewReason ? `<div>${esc(v.reviewReason)}</div>` : ''}${v.reviewStatus === 'pending' || v.reviewStatus === 'ignored' ? '<div>This video is not public while it awaits approval.</div>' : '<div>This video remains private after disapproval.</div>'}</div>` : ''}<div class="player"><div class="loading">Loading video…</div><video data-vid="${esc(vid)}" autoplay playsinline referrerpolicy="origin" poster="${esc(v.thumb || '')}"></video><div class="player-controls"><button class="play-pause" data-action="play-pause" type="button" aria-label="Play / Pause"><svg viewBox="0 0 24 24"><path d="M8 5v2h8v-2zM5 8h14v-2H5zM8 11v2h8v-2zM5 14h14v-2H5z"/></svg></button><button class="mute" data-action="mute" type="button" aria-label="Mute" title="Mute"><svg viewBox="0 0 24 24"><path d="M12 4v8l5 5v2h2v-2h2v-2h2v-2h2v-2h2v-2h2v-2h5l-5-5v-8l-5 5z"/></svg></button><input type="range" class="seek" min="0" max="100" value="0" step="any" aria-label="Seek" style="flex:1"><span class="time-current">0:00</span><span class="time-duration">0:00</span></div></div><h1 class="w-title">${esc(v.title)}</h1><div class="w-row"><div class="w-chan">${avatarHTML(c, 'lg')}<div style="min-width:0"><a class="nm" href="#/channel/${esc(c.id)}">${esc(c.name)} ${c.verified ? '<span class="admin-verified" title="Verified channel">✓</span>' : ''}</a>${adminTag}<div class="sb" data-dyn="subcount" data-channel="${esc(c.id)}">${fmt(subsOf(c.id))} subscribers</div></div></div><button class="btn-sub ${subbed ? 'subbed' : ''}" data-action="sub" data-channel="${esc(c.id)}" data-dyn="sub" type="button">${subbed ? 'Subscribed' : 'Subscribe'}</button><button class="pill ${liked ? 'active' : ''}" data-action="like" data-video="${esc(vid)}" data-dyn="like" type="button"><svg viewBox="0 0 24 24"><path d="M2 20h3V9H2zm19.8-9.4c0-.9-.7-1.6-1.6-1.6h-5l.8-3.9.03-.3c0-.3-.1-.6-.3-.8L14.9 3 9.4 8.6c-.3.2-.4.6-.4.9V18c0 .9.7 1.6 1.6 1.6h7.2c.7 0 1.2-.4 1.4-1l2.4-5.7c.1-.2.1-.4.1-.6z"/></svg><span class="lbl">${fmt(likesOf(vid))}</span></button><button class="pill ${disliked ? 'active' : ''}" data-action="dislike" data-video="${esc(vid)}" data-dyn="dislike" type="button"><svg viewBox="0 0 24 24"><path d="M2 4h3v11H2zm19.8 9.4c0 .9-.7 1.6-1.6 1.6h-5l.8 3.9.03.3c0 .3-.1.6-.3.8L14.9 21l-5.5-5.6c-.3-.2-.4-.6-.4-.9V6c0-.9.7-1.6 1.6-1.6h7.2c.7 0 1.2.4 1.4 1l2.4 5.7c.1.2.1.4.1.6z"/></svg><span class="lbl">${fmt(dislikesOf(vid))}</span></button>${plMenu}<button class="pill" data-action="share" data-video="${esc(vid)}" type="button"><svg viewBox="0 0 24 24"><path d="M14 9V5l7 7-7 7v-4.1C9.5 12.9 5.6 14.4 3 18c.5-4.5 2.9-8 11-9z"/></svg>Share</button><button class="pill" data-action="${isOfflineDownloaded(vid) ? 'offline-remove' : 'offline-save'}" data-video="${esc(vid)}" type="button">${isOfflineDownloaded(vid) ? 'Saved offline' : 'Download offline'}</button>${reportBtn}${deleteBtn}</div><div class="desc"><span class="stats"><span data-dyn="views" data-video="${esc(vid)}">${fmt(viewsOf(vid))} views</span>· ${esc(timeAgo(v.createdAt))} · ${fmt(likesOf(vid))} likes · ${fmt(dislikesOf(vid))} dislikes · ${v.kind === 'mini' ? 'Mini' : 'Long'}</span>${esc(v.desc || '')}</div><section class="comments"><h2>Comments</h2>${commentForm}<div class="comment-list" id="commentList"><div class="no-comments">Loading comments…</div></div></section></div><aside class="upnext"><h2>Up next</h2>${upNext.length ? upNext.map(x => { const xc = chanOf(x.id); return `<a class="mini-card" href="#/watch/${esc(x.id)}"><div class="t">${thumbHTML(x)}<span class="dur">${esc(x.dur)}</span></div><div style="min-width:0"><h4>${esc(x.title)}</h4><div class="sub">${esc(xc.name)}</div><div class="sub">${fmt(x.views)} views · ${esc(timeAgo(x.createdAt))}</div></div></a>`; }).join('') : `<div class="no-comments">No other videos yet.</div>`}</aside></div>`;
 }
 
 function setupCommentForm(ctx, vid) {
@@ -2220,12 +2200,22 @@ document.addEventListener('click', async (e) => {
   if (action === 'like') { e.preventDefault(); e.stopPropagation(); toggleLike(el.dataset.video); return; }
   if (action === 'dislike') { e.preventDefault(); e.stopPropagation(); toggleDislike(el.dataset.video); return; }
   if (action === 'sub') { e.preventDefault(); e.stopPropagation(); toggleSub(el.dataset.channel); return; }
+  if (action === 'play-pause') {
+    e.preventDefault(); e.stopPropagation();
+    const player = el.closest('.player');
+    const v = player ? player.querySelector('video') : null;
+    if (!v) return;
+    if (v.paused) v.play().catch(() => {});
+    else v.pause();
+    return;
+  }
   if (action === 'mute') {
     e.preventDefault(); 
     e.stopPropagation();
+    // Try mini first, then player controls
     const mini = el.closest('.mini');
-    if (!mini) return;
-    const v = mini.querySelector('video'); 
+    const player = el.closest('.player');
+    const v = mini ? mini.querySelector('video') : (player ? player.querySelector('video') : null);
     if (!v) return;
     
     // Fix: Toggle mute state and force volume to max
@@ -2233,7 +2223,11 @@ document.addEventListener('click', async (e) => {
     v.volume = v.muted ? 0 : 1.0; 
     
     const label = v.muted ? 'Turn video sound on' : 'Turn video sound off';
-    el.textContent = v.muted ? '🔇' : '🔊'; 
+    if (mini) {
+      el.textContent = v.muted ? '🔇' : '🔊'; 
+    } else {
+      el.innerHTML = v.muted ? '<svg viewBox="0 0 24 24"><path d="M12 4v8l5 5v2h2v-2h2v-2h2v-2h2v-2h2v-2h2v-2h5l-5-5v-8l-5 5z"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M12 4v8l5 5v2h2v-2h2v-2h2v-2h2v-2h2v-2h2v-2h5l-5-5v-8l-5 5z"/></svg>';
+    }
     el.setAttribute('aria-label', label); 
     el.title = label;
     return;
@@ -2669,3 +2663,65 @@ function syncConnectionUI() {
 }
 window.addEventListener('online', syncConnectionUI);
 window.addEventListener('offline', syncConnectionUI);
+function initCustomPlayer(video) {
+  // Initialize custom player controls
+  const player = video.parentElement.querySelector('.player');
+  if (!player) return;
+
+  // Play/pause button
+  const playPauseBtn = player.querySelector('.play-pause');
+  if (playPauseBtn) {
+    playPauseBtn.addEventListener('click', () => {
+      if (video.paused) {
+        video.play().catch(() => {});
+      } else {
+        video.pause();
+      }
+    });
+  }
+
+  // Mute button
+  const muteBtn = player.querySelector('.mute');
+  if (muteBtn) {
+    muteBtn.addEventListener('click', () => {
+      video.muted = !video.muted;
+      video.volume = video.muted ? 0 : 1.0;
+      const label = video.muted ? 'Turn video sound on' : 'Turn video sound off';
+      muteBtn.innerHTML = video.muted ? '<svg viewBox="0 0 24 24"><path d="M12 4v8l5 5v2h2v-2h2v-2h2v-2h2v-2h2v-2h2v-2h2v-2h5l-5-5v-8l-5 5z"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M12 4v8l5 5v2h2v-2h2v-2h2v-2h2v-2h2v-2h2v-2h5l-5-5v-8l-5 5z"/></svg>';
+      muteBtn.setAttribute('aria-label', label);
+      muteBtn.title = label;
+    });
+  }
+
+  // Seek input
+  const seekInput = player.querySelector('.seek');
+  if (seekInput) {
+    seekInput.addEventListener('input', (e) => {
+      const seekTo = (e.target.value / 100) * video.duration;
+      video.currentTime = seekTo;
+    });
+
+    // Update seek based on playback position
+    video.addEventListener('timeupdate', () => {
+      if (!isNaN(video.duration) && !isNaN(video.currentTime)) {
+        const percent = (video.currentTime / video.duration) * 100;
+        seekInput.value = percent;
+        const minutes = Math.floor(video.currentTime / 60);
+        const seconds = Math.floor(video.currentTime % 60);
+        seekInput.parentElement.querySelector('.time-current').textContent = `${minutes}:${seconds.toString().padStart(2, '0')}`;
+      }
+    });
+  }
+
+  // Duration display
+  const timeDuration = player.querySelector('.time-duration');
+  if (timeDuration) {
+    video.addEventListener('durationchange', () => {
+      if (!isNaN(video.duration)) {
+        const minutes = Math.floor(video.duration / 60);
+        const seconds = Math.floor(video.duration % 60);
+        timeDuration.textContent = `${minutes}:${seconds.toString().padStart(2, '0')}`;
+      }
+    });
+  }
+}
