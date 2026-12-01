@@ -4,8 +4,8 @@
      without a network
    - keeps the offline video download range handler
 */
-const CACHE_NAME = 'pixeltube-app-js-v28';
-const SHELL_CACHE = 'pixeltube-shell-v28';
+const CACHE_NAME = 'pixeltube-app-js-v29';
+const SHELL_CACHE = 'pixeltube-shell-v29';
 
 const APP_SCRIPTS = [
   './js/main.js?v=107',
@@ -153,18 +153,18 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  /* --- CSS / icons / manifest: stale-while-revalidate --- */
+  /* --- CSS / icons / manifest: network-first, cache for offline --- */
   if (isShellAsset(requestUrl.pathname)) {
     event.respondWith((async () => {
       const cache = await caches.open(SHELL_CACHE);
-      const cached = await cache.match(event.request, { ignoreSearch: true });
-      const network = fetch(event.request).then(response => {
-        if (response.ok) cache.put(event.request, response.clone());
+      try {
+        const response = await fetch(event.request);
+        if (response.ok) await cache.put(event.request, response.clone());
         return response;
-      }).catch(() => null);
-      if (cached) return cached;
-      const response = await network;
-      return response || new Response('', { status: 504 });
+      } catch (error) {
+        const cached = await cache.match(event.request, { ignoreSearch: true });
+        return cached || new Response('', { status: 504 });
+      }
     })());
   }
 });

@@ -1,6 +1,6 @@
 {
   "version": "1.2.0",
-  "built": "2026-12-01T11:09:09Z",
+  "built": "2026-12-01T11:14:38Z",
   "platforms": {
     "windows": {
       "label": "Windows installer",
@@ -13,8 +13,8 @@
       "label": "Windows portable",
       "file": "PIXELTube-Windows.zip",
       "kind": "zip",
-      "size": 692150,
-      "sha256": "e91cc419cc2e00e4cbebfc399fd0c675bf98f9eb0e3481610a9778cd66d6b6c7"
+      "size": 692116,
+      "sha256": "eecd5edd745b80b75ae2978922afcedadfc47381d79fa665ad24087c711cc5ee"
     },
     "android": {
       "label": "Android",
@@ -27,15 +27,15 @@
       "label": "macOS",
       "file": "PIXELTube-macOS.zip",
       "kind": "zip",
-      "size": 692115,
-      "sha256": "cadfba25bb6fa4452321bc65f37aec1f05f9ae466226903f440be6debb61badc"
+      "size": 692081,
+      "sha256": "1f4892f4d6a5958d50e9e3dd54aa13c8bb6d730348f5f5b8c143d62222795fda"
     },
     "linux": {
       "label": "Linux",
       "file": "PIXELTube-Linux.zip",
       "kind": "zip",
-      "size": 692246,
-      "sha256": "7cb8d3f593f3c2687c86bacb1e46e403f1afb776dc7340bba025f2995c4027fd"
+      "size": 692212,
+      "sha256": "9cc7a9f762b8e7c4c16dfcbe710a50a2b9383e669487b21f14f062393a07a4db"
     }
   }
 }
