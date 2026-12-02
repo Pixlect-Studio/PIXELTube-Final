@@ -1411,6 +1411,16 @@ function renderSidebar() {
     ${isAdmin() ? `<a class="nav ${page === 'admin' ? 'active' : ''}" href="#/admin">Admin</a>` : ''}
     <button class="nav nav-download" type="button" data-download-app>${ICONS.download} Download app</button>
 
+    <!-- More Apps -->
+    <details class="side-details" open>
+      <summary style="font-size:12px; color:var(--muted); margin-top:8px;">More Apps</summary>
+      <div style="padding:8px 0; border-top:1px solid var(--line); border-bottom:1px solid var(--line);">
+        <a href="https://www.flickhub.lovable.app" target="_blank" style="color:var(--accent); text-decoration:none; font-weight:500;">🎬 FlickHub</a>
+        <br />
+        <a href="https://www.point-tube.lovable.app" target="_blank" style="color:var(--accent); text-decoration:none; font-weight:500;">📹 Point Tube</a>
+      </div>
+    </details>
+
     <h4>Playlists</h4>
     ${myPls.length ? myPls.map(pl => `<a class="pl-row" href="#/playlist/${esc(pl.id)}"><span class="avatar sm" style="background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff">♪</span><span class="nm">${esc(pl.name)}</span></a>`).join('') : ''}
     <a class="pl-row" href="#/playlists" style="color:var(--muted);font-size:13px"><span class="avatar sm" style="background:var(--surface2);color:var(--muted)">+</span><span class="nm">${myPls.length ? 'Manage playlists' : 'Create a playlist'}</span></a>
