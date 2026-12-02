@@ -1418,7 +1418,7 @@ function renderSidebar() {
     <a class="nav ${page === 'create' ? 'active' : ''}" href="#/create">${ICONS.create} Create</a>
     ${PIXLECT.user && active ? `<a class="nav ${page === 'studio' ? 'active' : ''}" href="#/studio">Studio</a>` : ''}
     ${isAdmin() ? `<a class="nav ${page === 'admin' ? 'active' : ''}" href="#/admin">Admin</a>` : ''}
-    <a class="nav ${page === 'database' ? 'active' : ''}" href="#/database">🗄️ Database</a>
+    ${isAdmin() ? `<a class="nav ${page === 'database' ? 'active' : ''}" href="#/database">🗄️ Database</a>` : ''}
     <button class="nav nav-download" type="button" data-download-app>${ICONS.download} Download app</button>
 
     <!-- More Apps -->
@@ -1681,7 +1681,7 @@ function viewPro() {
 }
 
 function viewDatabase(ctx) {
-  const { state, fmt, esc } = ctx;
+  const { state } = ctx;
   const videos = Object.values(state.videos || {});
   const channels = Object.values(state.channels || {});
   const users = Object.keys(state.users || {}).length;
