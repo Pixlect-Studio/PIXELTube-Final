@@ -1274,7 +1274,16 @@ function renderTopbar() {
   const so = $('#menuSignOut');
   if (so) so.onclick = () => { menu.classList.remove('open'); pixlectSignOut(); };
 
-  document.addEventListener('click', () => menu.classList.remove('open'));
+  if (!renderTopbar._closeBound) {
+    document.addEventListener('click', (e) => {
+      const openMenu = document.getElementById('topbarMenu');
+      const btn = document.getElementById('menuBtn');
+      if (openMenu && !openMenu.contains(e.target) && e.target !== btn && !btn?.contains(e.target)) {
+        openMenu.classList.remove('open');
+      }
+    });
+    renderTopbar._closeBound = true;
+  }
 }
 
 /* ============================================================
@@ -1415,9 +1424,9 @@ function renderSidebar() {
     <details class="side-details" open>
       <summary style="font-size:12px; color:var(--muted); margin-top:8px;">More Apps</summary>
       <div style="padding:8px 0; border-top:1px solid var(--line); border-bottom:1px solid var(--line);">
-        <a href="https://www.flickhub.lovable.app" target="_blank" style="color:var(--accent); text-decoration:none; font-weight:500;">🎬 FlickHub</a>
+        <a href="https://www.flickhub.lovable.app" target="_blank" rel="noopener noreferrer" style="color:var(--accent); text-decoration:none; font-weight:500;">🎬 FlickHub</a>
         <br />
-        <a href="https://www.point-tube.lovable.app" target="_blank" style="color:var(--accent); text-decoration:none; font-weight:500;">📹 Point Tube</a>
+        <a href="https://www.point-tube.lovable.app" target="_blank" rel="noopener noreferrer" style="color:var(--accent); text-decoration:none; font-weight:500;">📹 Point Tube</a>
       </div>
     </details>
 
@@ -1746,7 +1755,18 @@ function viewWatch(ctx, vid) {
   const deleteBtn = canDelete ? `<button class="pill" data-action="del-video" data-video="${esc(vid)}" type="button" style="color:var(--accent)"><svg viewBox="0 0 24 24"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6zM19 4h-3.5l-1-1h-5l-1 1H5v2h14z"/></svg>Delete</button>` : '';
   const adminTag = isAdmin() ? `<span style="display:inline-flex;align-items:center;gap:4px;margin-left:8px;font-size:10.5px;font-weight:800;letter-spacing:.5px;color:var(--warn);background:rgba(251,191,36,.12);padding:3px 8px;border-radius:99px;border:1px solid rgba(251,191,36,.35)">ADMIN</span>` : '';
 
-  return `<div class="watch"><div>${['pending', 'ignored', 'disapproved'].includes(String(v.reviewStatus || '').toLowerCase()) && (isMine || isAdmin()) ? `<div class="admin-note" role="status" style="margin:0 0 12px;padding:14px"><b>Review status: ${esc(String(v.reviewStatus).toUpperCase())}</b>${v.reviewReason ? `<div>${esc(v.reviewReason)}</div>` : ''}${v.reviewStatus === 'pending' || v.reviewStatus === 'ignored' ? '<div>This video is not public while it awaits approval.</div>' : '<div>This video remains private after disapproval.</div>'}</div>` : ''}<div class="player"><div class="loading">Loading video…</div><video data-vid="${esc(vid)}" autoplay playsinline referrerpolicy="origin" poster="${esc(v.thumb || '')}"></video><div class="player-controls"><button class="play-pause" data-action="play-pause" type="button" aria-label="Play / Pause"><svg viewBox="0 0 24 24"><path d="M8 5v2h8v-2zM5 8h14v-2H5zM8 11v2h8v-2zM5 14h14v-2H5z"/></svg></button><button class="mute" data-action="mute" type="button" aria-label="Mute" title="Mute"><svg viewBox="0 0 24 24"><path d="M12 4v8l5 5v2h2v-2h2v-2h2v-2h2v-2h2v-2h2v-2h5l-5-5v-8l-5 5z"/></svg></button><input type="range" class="seek" min="0" max="100" value="0" step="any" aria-label="Seek" style="flex:1"><span class="time-current">0:00</span><span class="time-duration">0:00</span></div></div><h1 class="w-title">${esc(v.title)}</h1><div class="w-row"><div class="w-chan">${avatarHTML(c, 'lg')}<div style="min-width:0"><a class="nm" href="#/channel/${esc(c.id)}">${esc(c.name)} ${c.verified ? '<span class="admin-verified" title="Verified channel">✓</span>' : ''}</a>${adminTag}<div class="sb" data-dyn="subcount" data-channel="${esc(c.id)}">${fmt(subsOf(c.id))} subscribers</div></div></div><button class="btn-sub ${subbed ? 'subbed' : ''}" data-action="sub" data-channel="${esc(c.id)}" data-dyn="sub" type="button">${subbed ? 'Subscribed' : 'Subscribe'}</button><button class="pill ${liked ? 'active' : ''}" data-action="like" data-video="${esc(vid)}" data-dyn="like" type="button"><svg viewBox="0 0 24 24"><path d="M2 20h3V9H2zm19.8-9.4c0-.9-.7-1.6-1.6-1.6h-5l.8-3.9.03-.3c0-.3-.1-.6-.3-.8L14.9 3 9.4 8.6c-.3.2-.4.6-.4.9V18c0 .9.7 1.6 1.6 1.6h7.2c.7 0 1.2-.4 1.4-1l2.4-5.7c.1-.2.1-.4.1-.6z"/></svg><span class="lbl">${fmt(likesOf(vid))}</span></button><button class="pill ${disliked ? 'active' : ''}" data-action="dislike" data-video="${esc(vid)}" data-dyn="dislike" type="button"><svg viewBox="0 0 24 24"><path d="M2 4h3v11H2zm19.8 9.4c0 .9-.7 1.6-1.6 1.6h-5l.8 3.9.03.3c0 .3-.1.6-.3.8L14.9 21l-5.5-5.6c-.3-.2-.4-.6-.4-.9V6c0-.9.7-1.6 1.6-1.6h7.2c.7 0 1.2.4 1.4 1l2.4 5.7c.1.2.1.4.1.6z"/></svg><span class="lbl">${fmt(dislikesOf(vid))}</span></button>${plMenu}<button class="pill" data-action="share" data-video="${esc(vid)}" type="button"><svg viewBox="0 0 24 24"><path d="M14 9V5l7 7-7 7v-4.1C9.5 12.9 5.6 14.4 3 18c.5-4.5 2.9-8 11-9z"/></svg>Share</button><button class="pill" data-action="${isOfflineDownloaded(vid) ? 'offline-remove' : 'offline-save'}" data-video="${esc(vid)}" type="button">${isOfflineDownloaded(vid) ? 'Saved offline' : 'Download offline'}</button>${reportBtn}${deleteBtn}</div><div class="desc"><span class="stats"><span data-dyn="views" data-video="${esc(vid)}">${fmt(viewsOf(vid))} views</span>· ${esc(timeAgo(v.createdAt))} · ${fmt(likesOf(vid))} likes · ${fmt(dislikesOf(vid))} dislikes · ${v.kind === 'mini' ? 'Mini' : 'Long'}</span>${esc(v.desc || '')}</div><section class="comments"><h2>Comments</h2>${commentForm}<div class="comment-list" id="commentList"><div class="no-comments">Loading comments…</div></div></section></div><aside class="upnext"><h2>Up next</h2>${upNext.length ? upNext.map(x => { const xc = chanOf(x.id); return `<a class="mini-card" href="#/watch/${esc(x.id)}"><div class="t">${thumbHTML(x)}<span class="dur">${esc(x.dur)}</span></div><div style="min-width:0"><h4>${esc(x.title)}</h4><div class="sub">${esc(xc.name)}</div><div class="sub">${fmt(x.views)} views · ${esc(timeAgo(x.createdAt))}</div></div></a>`; }).join('') : `<div class="no-comments">No other videos yet.</div>`}</aside></div>`;
+  return `<div class="watch"><div>${['pending', 'ignored', 'disapproved'].includes(String(v.reviewStatus || '').toLowerCase()) && (isMine || isAdmin()) ? `<div class="admin-note" role="status" style="margin:0 0 12px;padding:14px"><b>Review status: ${esc(String(v.reviewStatus).toUpperCase())}</b>${v.reviewReason ? `<div>${esc(v.reviewReason)}</div>` : ''}${v.reviewStatus === 'pending' || v.reviewStatus === 'ignored' ? '<div>This video is not public while it awaits approval.</div>' : '<div>This video remains private after disapproval.</div>'}</div>` : ''}<div class="player" data-pt-player>
+  <div class="loading">Loading video…</div>
+  <video data-vid="${esc(vid)}" autoplay playsinline referrerpolicy="origin" poster="${esc(v.thumb || '')}"></video>
+  <button class="pt-big-play" type="button" aria-label="Play" data-pt-action="toggle">▶</button>
+  <div class="player-controls">
+    <button class="pt-ctrl play-pause" data-pt-action="toggle" type="button" aria-label="Play"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button>
+    <button class="pt-ctrl mute" data-pt-action="mute" type="button" aria-label="Mute" title="Mute"><svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8.97v6.02c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg></button>
+    <input type="range" class="seek pt-seek" min="0" max="100" value="0" step="0.1" aria-label="Seek">
+    <span class="pt-time"><span class="time-current">0:00</span> / <span class="time-duration">0:00</span></span>
+    <button class="pt-ctrl fullscreen" data-pt-action="fullscreen" type="button" aria-label="Fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg></button>
+  </div>
+</div><h1 class="w-title">${esc(v.title)}</h1><div class="w-row"><div class="w-chan">${avatarHTML(c, 'lg')}<div style="min-width:0"><a class="nm" href="#/channel/${esc(c.id)}">${esc(c.name)} ${c.verified ? '<span class="admin-verified" title="Verified channel">✓</span>' : ''}</a>${adminTag}<div class="sb" data-dyn="subcount" data-channel="${esc(c.id)}">${fmt(subsOf(c.id))} subscribers</div></div></div><button class="btn-sub ${subbed ? 'subbed' : ''}" data-action="sub" data-channel="${esc(c.id)}" data-dyn="sub" type="button">${subbed ? 'Subscribed' : 'Subscribe'}</button><button class="pill ${liked ? 'active' : ''}" data-action="like" data-video="${esc(vid)}" data-dyn="like" type="button"><svg viewBox="0 0 24 24"><path d="M2 20h3V9H2zm19.8-9.4c0-.9-.7-1.6-1.6-1.6h-5l.8-3.9.03-.3c0-.3-.1-.6-.3-.8L14.9 3 9.4 8.6c-.3.2-.4.6-.4.9V18c0 .9.7 1.6 1.6 1.6h7.2c.7 0 1.2-.4 1.4-1l2.4-5.7c.1-.2.1-.4.1-.6z"/></svg><span class="lbl">${fmt(likesOf(vid))}</span></button><button class="pill ${disliked ? 'active' : ''}" data-action="dislike" data-video="${esc(vid)}" data-dyn="dislike" type="button"><svg viewBox="0 0 24 24"><path d="M2 4h3v11H2zm19.8 9.4c0 .9-.7 1.6-1.6 1.6h-5l.8 3.9.03.3c0 .3-.1.6-.3.8L14.9 21l-5.5-5.6c-.3-.2-.4-.6-.4-.9V6c0-.9.7-1.6 1.6-1.6h7.2c.7 0 1.2.4 1.4 1l2.4 5.7c.1.2.1.4.1.6z"/></svg><span class="lbl">${fmt(dislikesOf(vid))}</span></button>${plMenu}<button class="pill" data-action="share" data-video="${esc(vid)}" type="button"><svg viewBox="0 0 24 24"><path d="M14 9V5l7 7-7 7v-4.1C9.5 12.9 5.6 14.4 3 18c.5-4.5 2.9-8 11-9z"/></svg>Share</button><button class="pill" data-action="${isOfflineDownloaded(vid) ? 'offline-remove' : 'offline-save'}" data-video="${esc(vid)}" type="button">${isOfflineDownloaded(vid) ? 'Saved offline' : 'Download offline'}</button>${reportBtn}${deleteBtn}</div><div class="desc"><span class="stats"><span data-dyn="views" data-video="${esc(vid)}">${fmt(viewsOf(vid))} views</span>· ${esc(timeAgo(v.createdAt))} · ${fmt(likesOf(vid))} likes · ${fmt(dislikesOf(vid))} dislikes · ${v.kind === 'mini' ? 'Mini' : 'Long'}</span>${esc(v.desc || '')}</div><section class="comments"><h2>Comments</h2>${commentForm}<div class="comment-list" id="commentList"><div class="no-comments">Loading comments…</div></div></section></div><aside class="upnext"><h2>Up next</h2>${upNext.length ? upNext.map(x => { const xc = chanOf(x.id); return `<a class="mini-card" href="#/watch/${esc(x.id)}"><div class="t">${thumbHTML(x)}<span class="dur">${esc(x.dur)}</span></div><div style="min-width:0"><h4>${esc(x.title)}</h4><div class="sub">${esc(xc.name)}</div><div class="sub">${fmt(x.views)} views · ${esc(timeAgo(x.createdAt))}</div></div></a>`; }).join('') : `<div class="no-comments">No other videos yet.</div>`}</aside></div>`;
 }
 
 function setupCommentForm(ctx, vid) {
@@ -2232,7 +2252,7 @@ document.addEventListener('click', async (e) => {
     if (mini) {
       el.textContent = v.muted ? '🔇' : '🔊'; 
     } else {
-      el.innerHTML = v.muted ? '<svg viewBox="0 0 24 24"><path d="M12 4v8l5 5v2h2v-2h2v-2h2v-2h2v-2h2v-2h2v-2h5l-5-5v-8l-5 5z"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M12 4v8l5 5v2h2v-2h2v-2h2v-2h2v-2h2v-2h2v-2h5l-5-5v-8l-5 5z"/></svg>';
+      el.innerHTML = v.muted ? '<svg viewBox="0 0 24 24"><path d="M16.5 12A4.5 4.5 0 0 0 14 8.97v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.796 8.796 0 0 0 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a8.99 8.99 0 0 0 3.69-1.81L19.73 21 21 19.73 4.27 3zM12 4L9.91 6.09 12 8.18V4z"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8.97v6.02c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>';
     }
     el.setAttribute('aria-label', label); 
     el.title = label;
@@ -2633,6 +2653,10 @@ window.addEventListener('hashchange', () => {
   clearOfflinePlaybackUrls();
   if (commentsUnsub) { commentsUnsub(); commentsUnsub = null; }
   state.route = parseRoute();
+  if (state.route[0] === 'arcade' || state.route[0] === 'ai') {
+    state.route = ['game'];
+    history.replaceState(null, '', '#/game');
+  }
   document.body.classList.remove('nav-open');
   render(true);
 });
@@ -2670,64 +2694,75 @@ function syncConnectionUI() {
 window.addEventListener('online', syncConnectionUI);
 window.addEventListener('offline', syncConnectionUI);
 function initCustomPlayer(video) {
-  // Initialize custom player controls
-  const player = video.parentElement.querySelector('.player');
-  if (!player) return;
+  const player = video.closest('.player');
+  if (!player || player.dataset.ptBound === '1') return;
+  player.dataset.ptBound = '1';
 
-  // Play/pause button
-  const playPauseBtn = player.querySelector('.play-pause');
-  if (playPauseBtn) {
-    playPauseBtn.addEventListener('click', () => {
-      if (video.paused) {
-        video.play().catch(() => {});
-      } else {
-        video.pause();
-      }
+  const playBtn = player.querySelector('[data-pt-action="toggle"].play-pause');
+  const bigPlay = player.querySelector('.pt-big-play');
+  const muteBtn = player.querySelector('[data-pt-action="mute"]');
+  const seek = player.querySelector('.seek');
+  const timeCur = player.querySelector('.time-current');
+  const timeDur = player.querySelector('.time-duration');
+  const fsBtn = player.querySelector('[data-pt-action="fullscreen"]');
+
+  const fmtTime = (s) => {
+    if (!isFinite(s) || s < 0) return '0:00';
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const sec = Math.floor(s % 60);
+    return (h > 0 ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(sec).padStart(2, '0');
+  };
+
+  const syncPlayIcon = () => {
+    const playing = !video.paused;
+    if (playBtn) playBtn.innerHTML = playing
+      ? '<svg viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>'
+      : '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
+    if (playBtn) playBtn.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+    if (bigPlay) bigPlay.style.display = playing ? 'none' : '';
+    player.classList.toggle('is-playing', playing);
+  };
+
+  const syncMuteIcon = () => {
+    const muted = video.muted || video.volume === 0;
+    if (muteBtn) muteBtn.innerHTML = muted
+      ? '<svg viewBox="0 0 24 24"><path d="M16.5 12A4.5 4.5 0 0 0 14 8.97v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.796 8.796 0 0 0 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a8.99 8.99 0 0 0 3.69-1.81L19.73 21 21 19.73 4.27 3zM12 4L9.91 6.09 12 8.18V4z"/></svg>'
+      : '<svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8.97v6.02c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>';
+    if (muteBtn) { muteBtn.setAttribute('aria-label', muted ? 'Unmute' : 'Mute'); muteBtn.title = muted ? 'Unmute' : 'Mute'; }
+  };
+
+  const togglePlay = () => { if (video.paused) video.play().catch(() => {}); else video.pause(); };
+  const toggleMute = () => { video.muted = !video.muted; if (!video.muted && video.volume === 0) video.volume = 1; syncMuteIcon(); };
+
+  playBtn?.addEventListener('click', (e) => { e.preventDefault(); togglePlay(); });
+  bigPlay?.addEventListener('click', (e) => { e.preventDefault(); togglePlay(); });
+  muteBtn?.addEventListener('click', (e) => { e.preventDefault(); toggleMute(); });
+  video.addEventListener('click', togglePlay);
+  video.addEventListener('play', syncPlayIcon);
+  video.addEventListener('pause', syncPlayIcon);
+  video.addEventListener('volumechange', syncMuteIcon);
+
+  if (seek) {
+    seek.addEventListener('input', (e) => {
+      if (!isFinite(video.duration)) return;
+      video.currentTime = (Number(e.target.value) / 100) * video.duration;
     });
   }
+  video.addEventListener('timeupdate', () => {
+    if (!isFinite(video.duration)) return;
+    if (seek) seek.value = String((video.currentTime / video.duration) * 100);
+    if (timeCur) timeCur.textContent = fmtTime(video.currentTime);
+  });
+  video.addEventListener('loadedmetadata', () => { if (timeDur) timeDur.textContent = fmtTime(video.duration); syncPlayIcon(); syncMuteIcon(); });
+  video.addEventListener('durationchange', () => { if (timeDur) timeDur.textContent = fmtTime(video.duration); });
 
-  // Mute button
-  const muteBtn = player.querySelector('.mute');
-  if (muteBtn) {
-    muteBtn.addEventListener('click', () => {
-      video.muted = !video.muted;
-      video.volume = video.muted ? 0 : 1.0;
-      const label = video.muted ? 'Turn video sound on' : 'Turn video sound off';
-      muteBtn.innerHTML = video.muted ? '<svg viewBox="0 0 24 24"><path d="M12 4v8l5 5v2h2v-2h2v-2h2v-2h2v-2h2v-2h2v-2h2v-2h5l-5-5v-8l-5 5z"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M12 4v8l5 5v2h2v-2h2v-2h2v-2h2v-2h2v-2h2v-2h5l-5-5v-8l-5 5z"/></svg>';
-      muteBtn.setAttribute('aria-label', label);
-      muteBtn.title = label;
-    });
-  }
+  fsBtn?.addEventListener('click', (e) => {
+    e.preventDefault();
+    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+    else (player.requestFullscreen || player.webkitRequestFullscreen || (() => {})).call(player);
+  });
 
-  // Seek input
-  const seekInput = player.querySelector('.seek');
-  if (seekInput) {
-    seekInput.addEventListener('input', (e) => {
-      const seekTo = (e.target.value / 100) * video.duration;
-      video.currentTime = seekTo;
-    });
-
-    // Update seek based on playback position
-    video.addEventListener('timeupdate', () => {
-      if (!isNaN(video.duration) && !isNaN(video.currentTime)) {
-        const percent = (video.currentTime / video.duration) * 100;
-        seekInput.value = percent;
-        const minutes = Math.floor(video.currentTime / 60);
-        const seconds = Math.floor(video.currentTime % 60);
-        seekInput.parentElement.querySelector('.time-current').textContent = `${minutes}:${seconds.toString().padStart(2, '0')}`;
-      }
-    });
-  }
-
-  // Duration display
-  const timeDuration = player.querySelector('.time-duration');
-  if (timeDuration) {
-    video.addEventListener('durationchange', () => {
-      if (!isNaN(video.duration)) {
-        const minutes = Math.floor(video.duration / 60);
-        const seconds = Math.floor(video.duration % 60);
-        timeDuration.textContent = `${minutes}:${seconds.toString().padStart(2, '0')}`;
-      }
-    });
-  }
+  syncPlayIcon();
+  syncMuteIcon();
 }

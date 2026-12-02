@@ -338,8 +338,19 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 .watch{display:grid;grid-template-columns:minmax(0,1fr) 372px;gap:26px;padding:22px 24px 60px;max-width:1560px;margin:0 auto}
 @media(max-width:1120px){.watch{grid-template-columns:1fr;padding:16px}}
 .player{width:100%;aspect-ratio:16/9;background:#000;border-radius:var(--r);overflow:hidden;border:1px solid var(--line);position:relative}
-.player video{width:100%;height:100%;display:block;background:#000}
-.player .loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:13px;background:#000}
+.player video{width:100%;height:100%;display:block;background:#000;cursor:pointer}
+.player .loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:13px;background:#000;z-index:1}
+.player .pt-big-play{position:absolute;inset:0;margin:auto;width:72px;height:72px;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:28px;line-height:1;display:grid;place-items:center;cursor:pointer;z-index:3;transition:transform .15s,background .15s}
+.player .pt-big-play:hover{transform:scale(1.06);background:rgba(229,57,53,.9)}
+.player.is-playing .pt-big-play{display:none}
+.player .player-controls{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;gap:10px;padding:28px 12px 10px;background:linear-gradient(transparent,rgba(0,0,0,.75));z-index:4;opacity:0;transition:opacity .2s}
+.player:hover .player-controls,.player:focus-within .player-controls,.player:not(.is-playing) .player-controls{opacity:1}
+.player .pt-ctrl{width:34px;height:34px;border:0;border-radius:8px;background:transparent;color:#fff;display:grid;place-items:center;cursor:pointer;flex:0 0 auto}
+.player .pt-ctrl:hover{background:rgba(255,255,255,.15)}
+.player .pt-ctrl svg{width:22px;height:22px;fill:currentColor;display:block}
+.player .pt-seek{flex:1;min-width:80px;height:4px;accent-color:var(--accent,#e53935);cursor:pointer}
+.player .pt-time{color:#fff;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;opacity:.95}
+.player:fullscreen{max-width:none;width:100%;height:100%;border-radius:0;border:0}
 .w-title{font-size:20px;font-weight:800;line-height:1.35;margin:16px 0 12px;letter-spacing:-.3px}
 .w-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-bottom:16px;border-bottom:1px solid var(--line)}
 .w-chan{display:flex;align-items:center;gap:12px;margin-right:auto;min-width:0}

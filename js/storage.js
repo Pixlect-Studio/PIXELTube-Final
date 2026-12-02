@@ -25,7 +25,7 @@ import {
   RTDB_FALLBACK_ORDER,
   FIREBASE_DATASET02_DB,
   FIREBASE_DATASET03_DB
-} from './firebase-configs';
+} from './firebase-configs.js';
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getDatabase, ref, set, get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
