@@ -1418,6 +1418,7 @@ function renderSidebar() {
     <a class="nav ${page === 'create' ? 'active' : ''}" href="#/create">${ICONS.create} Create</a>
     ${PIXLECT.user && active ? `<a class="nav ${page === 'studio' ? 'active' : ''}" href="#/studio">Studio</a>` : ''}
     ${isAdmin() ? `<a class="nav ${page === 'admin' ? 'active' : ''}" href="#/admin">Admin</a>` : ''}
+    <a class="nav ${page === 'database' ? 'active' : ''}" href="#/database">🗄️ Database</a>
     <button class="nav nav-download" type="button" data-download-app>${ICONS.download} Download app</button>
 
     <!-- More Apps -->
@@ -1498,6 +1499,7 @@ function render(force = false) {
   else if (page === 'playlist')  view.innerHTML = viewPlaylist(CTX);
   else if (page === 'admin')     view.innerHTML = viewAdmin(CTX, arg || 'dashboard', state.route[2] || '');
   else if (page === 'inbox')     view.innerHTML = viewModerationInbox(CTX);
+  else if (page === 'database')  view.innerHTML = viewDatabase(CTX);
   else if (page === 'studio')    {
     view.innerHTML = viewStudio(CTX, arg || 'dashboard');
     if (!arg || arg === 'dashboard') setupStudioStats();
@@ -1676,6 +1678,102 @@ function viewPlaylists(ctx) {
 
 function viewPro() {
   return `<section class="pro-page"><div class="pro-hero"><div class="pro-badge">✦ PIXELTube PRO</div><h1>More ways to watch.</h1><p>Get more out of every video with PIXELTube Pro.</p><div class="pro-price"><strong>$5</strong><span>/ month</span></div><button class="btn-primary pro-coming-soon" type="button" disabled>Coming Soon</button></div><div class="pro-features"><article class="pro-feature"><div class="pro-feature-icon">▣</div><h2>Bunny-powered 1080p playback</h2><p>Watch supported videos in Full HD with Bunny’s embedded video player.</p></article><article class="pro-feature"><div class="pro-feature-icon">↓</div><h2>Up to 10 GB of downloads</h2><p>Keep more videos available for offline viewing.</p></article><article class="pro-feature"><div class="pro-feature-icon">◇</div><h2>HEVC encoding</h2><p>Enjoy efficient video encoding where supported.</p></article></div><p class="pro-note">PIXELTube Pro is not available to purchase yet. No account or payment is needed to view this page.</p></section>`;
+}
+
+function viewDatabase(ctx) {
+  const { state, fmt, esc } = ctx;
+  const videos = Object.values(state.videos || {});
+  const channels = Object.values(state.channels || {});
+  const users = Object.keys(state.users || {}).length;
+
+  const byBackend = {};
+  let firebaseCount = 0;
+  let bunnyCount = 0;
+  let under5Count = 0;
+  let knownSizeCount = 0;
+  let totalKnownBytes = 0;
+  const FIVE_MB = 5 * 1024 * 1024;
+
+  for (const v of videos) {
+    const b = v.srcBackend || 'firebase';
+    byBackend[b] = (byBackend[b] || 0) + 1;
+    if (b === 'firebase' || b === 'firebase-backup' || b === 'rtdb02' || b === 'rtdb03') firebaseCount++;
+    if (b === 'bunny') bunnyCount++;
+    const size = Number(v.size || v.bytes || v.fileSize || 0);
+    if (size > 0) {
+      knownSizeCount++;
+      totalKnownBytes += size;
+      if (size <= FIVE_MB) under5Count++;
+    }
+  }
+
+  const fmtBytes = (n) => {
+    if (!n) return '0 B';
+    const k = 1024;
+    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+    const i = Math.min(Math.floor(Math.log(n) / Math.log(k)), units.length - 1);
+    const val = n / Math.pow(k, i);
+    return `${val.toFixed(val >= 100 || i === 0 ? 0 : 1)} ${units[i]}`;
+  };
+
+  const backendRows = Object.entries(byBackend).sort((a, b) => b[1] - a[1]).map(([name, count]) => `
+    <div style="display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line,rgba(255,255,255,.08))">
+      <span style="font-weight:600;text-transform:uppercase;letter-spacing:.04em;font-size:12px;color:var(--muted,#94a3b8)">${esc(name)}</span>
+      <span style="font-weight:700">${count} video${count === 1 ? '' : 's'}</span>
+    </div>`).join('');
+
+  return `
+    <div class="page-head">
+      <h1>🗄️ Database</h1>
+      <p>Storage stats and upload routing for PIXELTube.</p>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;margin:0 0 20px">
+      <div style="background:var(--panel,#151a24);border:1px solid var(--line,rgba(255,255,255,.08));border-radius:16px;padding:20px">
+        <div style="font-size:12px;color:var(--muted,#94a3b8);text-transform:uppercase;letter-spacing:.06em">Total Videos</div>
+        <div style="font-size:32px;font-weight:800;margin-top:6px">${fmt(videos.length)}</div>
+      </div>
+      <div style="background:var(--panel,#151a24);border:1px solid var(--line,rgba(255,255,255,.08));border-radius:16px;padding:20px">
+        <div style="font-size:12px;color:var(--muted,#94a3b8);text-transform:uppercase;letter-spacing:.06em">Channels</div>
+        <div style="font-size:32px;font-weight:800;margin-top:6px">${fmt(channels.length)}</div>
+      </div>
+      <div style="background:var(--panel,#151a24);border:1px solid var(--line,rgba(255,255,255,.08));border-radius:16px;padding:20px">
+        <div style="font-size:12px;color:var(--muted,#94a3b8);text-transform:uppercase;letter-spacing:.06em">Firebase Videos</div>
+        <div style="font-size:32px;font-weight:800;margin-top:6px">${fmt(firebaseCount)}</div>
+        <div style="font-size:12px;color:var(--muted,#94a3b8);margin-top:4px">Stored in Firebase/RTDB</div>
+      </div>
+      <div style="background:var(--panel,#151a24);border:1px solid var(--line,rgba(255,255,255,.08));border-radius:16px;padding:20px">
+        <div style="font-size:12px;color:var(--muted,#94a3b8);text-transform:uppercase;letter-spacing:.06em">Bunny Videos</div>
+        <div style="font-size:32px;font-weight:800;margin-top:6px">${fmt(bunnyCount)}</div>
+        <div style="font-size:12px;color:var(--muted,#94a3b8);margin-top:4px">Stored on Bunny Stream</div>
+      </div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px">
+      <div style="background:var(--panel,#151a24);border:1px solid var(--line,rgba(255,255,255,.08));border-radius:16px;padding:20px">
+        <h2 style="margin:0 0 12px;font-size:18px">Upload Routing</h2>
+        <div style="padding:12px 14px;border-radius:12px;background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.25);margin-bottom:12px">
+          <div style="font-weight:700;color:#22c55e;margin-bottom:4px">✅ Under 5 MB → Firebase</div>
+          <div style="font-size:13px;color:var(--muted,#94a3b8)">All uploads under 5 MB are routed to Firebase/RTDB for storage.</div>
+        </div>
+        <div style="padding:12px 14px;border-radius:12px;background:rgba(59,130,246,.12);border:1px solid rgba(59,130,246,.25)">
+          <div style="font-weight:700;color:#60a5fa;margin-bottom:4px">☁️ Over 5 MB → Bunny / Fallback</div>
+          <div style="font-size:13px;color:var(--muted,#94a3b8)">Larger uploads use Bunny Stream when available, with Firebase fallback where configured.</div>
+        </div>
+        <div style="margin-top:14px;font-size:13px;color:var(--muted,#94a3b8)">
+          <div>Known-size videos: <strong style="color:var(--text,#f8fafc)">${knownSizeCount}</strong></div>
+          <div>Known-size under 5 MB: <strong style="color:var(--text,#f8fafc)">${under5Count}</strong></div>
+          <div>Total known upload size: <strong style="color:var(--text,#f8fafc)">${fmtBytes(totalKnownBytes)}</strong></div>
+        </div>
+      </div>
+
+      <div style="background:var(--panel,#151a24);border:1px solid var(--line,rgba(255,255,255,.08));border-radius:16px;padding:20px">
+        <h2 style="margin:0 0 12px;font-size:18px">Backend Breakdown</h2>
+        ${backendRows || '<div style="color:var(--muted,#94a3b8)">No videos found.</div>'}
+        <div style="margin-top:14px;font-size:12px;color:var(--muted,#94a3b8)">Backends reflect <code>video.srcBackend</code> values in current app state.</div>
+      </div>
+    </div>
+  `;
 }
 
 function viewPlaylist(ctx) {

@@ -3,8 +3,8 @@
    Backend abstraction for video uploads and playback.
 
    Routing:
-     Minis → Bunny Stream (primary) → Firebase base64 (fallback)
-     Longs → Bunny Stream (primary) → Firebase base64 (fallback)
+     Uploads <= 5 MB → Firebase/RTDB (base64) directly
+     Uploads > 5 MB  → Bunny Stream (primary) → Firebase/RTDB fallback
 
    V2.1 note (resolved): the Bunny API key now lives only in
    backend/data.env. The frontend asks POST /api/uploads/init for a
@@ -487,9 +487,24 @@ export async function uploadVideo(ctx, file, vid, kind, onProgress) {
   const verdict = checkQuota(quota, file.size);
   if (!verdict.ok) throw new Error(verdict.message);
 
-  await ensureEnv();
-  refreshCapabilities();
+  // Upload routing: small files to Firebase, larger via Bunny + fallback
+  // Route uploads under 5MB to Firebase directly
+  const MAX_FIREBASE_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB
+  if (file.size <= MAX_FIREBASE_UPLOAD_BYTES) {
+    // Small uploads (≤5 MB): use Firebase RTDB base64 directly
+    await ensureEnv();
+    refreshCapabilities();
+    try {
+      const dataUrl = await fileToDataURL(file);
+      await firebaseUpload(ctx, vid, dataUrl);
+      return { storedSrc: dataUrl, srcBackend: 'firebase' };
+    } catch (e) {
+      console.warn('[storage] Firebase upload failed:', e?.message);
+      // Fall through to large-file flow if Firebase fails
+    }
+  }
 
+  // Large uploads (>5 MB): try Bunny first, fall back to Firebase
   const title = file.name || 'Untitled';
 
   const backendReady = await hasUploadBackend();
@@ -504,32 +519,28 @@ export async function uploadVideo(ctx, file, vid, kind, onProgress) {
       return { storedSrc: videoId, srcBackend: 'bunny' };
     } catch (e) {
       console.warn('[storage] Bunny upload failed, falling back to RTDB/Firebase:', e?.message);
-      try {
-        const dataUrl = await fileToDataURL(file);
-        try {
-          const db02Ref = ref(FIREBASE_DATASET02_DB, 'pixeltube/videos/' + vid);
-          await set(db02Ref, { storedSrc: dataUrl, ts: Date.now() });
-          storedSrc = dataUrl;
-          srcBackend = 'rtdb02';
-          console.log('[storage] Uploaded to RTDB dataset 02');
-        } catch (e02) {
-          console.warn('[storage] RTDB dataset 02 upload failed:', e02?.message);
-          try {
-            const db03Ref = ref(FIREBASE_DATASET03_DB, 'pixeltube/videos/' + vid);
-            await set(db03Ref, { storedSrc: dataUrl, ts: Date.now() });
-            storedSrc = dataUrl;
-            srcBackend = 'rtdb03';
-            console.log('[storage] Uploaded to RTDB dataset 03');
-          } catch (e03) {
-            console.warn('[storage] RTDB dataset 03 upload failed:', e03?.message);
-          }
-        }
-      } catch (eRTDB) {
-        console.warn('[storage] RTDB fallback failed:', eRTDB?.message);
-      }
     }
   } else {
     console.warn('[storage] Bunny not configured — using Firebase base64 fallback');
+  }
+
+  // Attempt RTDB/Firebase fallback (dataURL) for large files
+  try {
+    const dataUrl = await fileToDataURL(file);
+    try {
+      const db02Ref = ref(FIREBASE_DATASET02_DB, 'pixeltube/videos/' + vid);
+      await set(db02Ref, { storedSrc: dataUrl, ts: Date.now() });
+    } catch (e02) {
+      console.warn('[storage] RTDB dataset 02 upload failed:', e02?.message);
+      try {
+        const db03Ref = ref(FIREBASE_DATASET03_DB, 'pixeltube/videos/' + vid);
+        await set(db03Ref, { storedSrc: dataUrl, ts: Date.now() });
+      } catch (e03) {
+        console.warn('[storage] RTDB dataset 03 upload failed:', e03?.message);
+      }
+    }
+  } catch (eRTDB) {
+    console.warn('[storage] RTDB fallback failed:', eRTDB?.message);
   }
 
   if (file.size > FALLBACK_MAX_BYTES) {
