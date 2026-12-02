@@ -1419,17 +1419,11 @@ function renderSidebar() {
     ${PIXLECT.user && active ? `<a class="nav ${page === 'studio' ? 'active' : ''}" href="#/studio">Studio</a>` : ''}
     ${isAdmin() ? `<a class="nav ${page === 'admin' ? 'active' : ''}" href="#/admin">Admin</a>` : ''}
     ${isAdmin() ? `<a class="nav ${page === 'database' ? 'active' : ''}" href="#/database">🗄️ Database</a>` : ''}
-    <button class="nav nav-download" type="button" data-download-app>${ICONS.download} Download app</button>
+    <button class="nav nav-download" type="button" data-download-app">${ICONS.download} Download app</button>
 
-    <!-- More Apps -->
-    <details class="side-details" open>
-      <summary style="font-size:12px; color:var(--muted); margin-top:8px;">More Apps</summary>
-      <div style="padding:8px 0; border-top:1px solid var(--line); border-bottom:1px solid var(--line);">
-        <a href="https://www.flickhub.lovable.app" target="_blank" rel="noopener noreferrer" style="color:var(--accent); text-decoration:none; font-weight:500;">🎬 FlickHub</a>
-        <br />
-        <a href="https://www.point-tube.lovable.app" target="_blank" rel="noopener noreferrer" style="color:var(--accent); text-decoration:none; font-weight:500;">📹 Point Tube</a>
-      </div>
-    </details>
+    <h4>More Apps</h4>
+    <a class="nav" href="https://www.flickhub.lovable.app" target="_blank" rel="noopener noreferrer">🎬 FlickHub</a>
+    <a class="nav" href="https://www.point-tube.lovable.app" target="_blank" rel="noopener noreferrer">📹 Point Tube</a>
 
     <h4>Playlists</h4>
     ${myPls.length ? myPls.map(pl => `<a class="pl-row" href="#/playlist/${esc(pl.id)}"><span class="avatar sm" style="background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff">♪</span><span class="nm">${esc(pl.name)}</span></a>`).join('') : ''}
