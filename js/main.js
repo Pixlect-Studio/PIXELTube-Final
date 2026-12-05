@@ -245,6 +245,7 @@ function setLoaderStatus(msg) {
   if (s) s.textContent = msg;
 }
 function hideLoader() {
+  state.booting = false;
   // boot.js owns the cinematic timeline + news; delegate when present.
   if (window.PIXELBoot && typeof window.PIXELBoot.appReady === 'function') {
     window.PIXELBoot.appReady();
@@ -532,6 +533,7 @@ async function deleteChannel(cid) {
    DATA LAYER
    ============================================================ */
 async function boot() {
+  state.booting = true;
   setLoaderStatus('Connecting to Firebase…');
   try {
     const app = initializeApp(FIREBASE_PRIMARY, 'primary');
@@ -595,7 +597,7 @@ async function boot() {
           showCachedView();
           resolve();
         }
-      }, 2200);
+      }, 5000);
     });
 
     setStatus();
@@ -855,6 +857,14 @@ async function attachPlaybackSource(video, url, isHls = false) {
       if (!data.fatal) return;
       console.error('[main.js] fatal HLS playback error:', data);
       player.destroy();
+      // hls.js uses XHR, which Bunny's CDN can block by CORS; a plain <video> MP4 needs no CORS.
+      const mp4Fallback = url.replace(/playlist\.m3u8(?=$|[?#])/i, 'play_720p.mp4');
+      if (mp4Fallback !== url && video.canPlayType('video/mp4')) {
+        console.warn('[main.js] HLS failed; falling back to Bunny MP4 rendition');
+        video.src = mp4Fallback;
+        video.load();
+        return;
+      }
       showPlaybackError(video, playbackErrorMessage(url));
     });
     player.loadSource(url);
@@ -909,6 +919,22 @@ async function hydrateVideosInView(root) {
 }
 
 /* ============================================================
+   YOUTUBE EMBEDS
+   ============================================================ */
+function youtubeIdFrom(input) {
+  const raw = String(input || '').trim();
+  if (/^[A-Za-z0-9_-]{11}$/.test(raw)) return raw;
+  const m = raw.match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/);
+  return m ? m[1] : '';
+}
+function youtubeThumb(id) {
+  return id ? `https://i.ytimg.com/vi/${id}/hqdefault.jpg` : '';
+}
+function youtubeEmbedHTML(id, title) {
+  return `<iframe class="yt-embed" src="https://www.youtube-nocookie.com/embed/${esc(id)}?rel=0&modestbranding=1" title="${esc(title || 'YouTube video')}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+}
+
+/* ============================================================
    CREATE VIDEO
    ============================================================ */
 async function createVideo(payload) {
@@ -932,9 +958,8 @@ async function createVideo(payload) {
       storedSrc = result.storedSrc;
       srcBackend = result.srcBackend;
     } else if (payload.src) {
-      const result = storage.uploadFromUrl(payload.src);
-      storedSrc = result.storedSrc;
-      srcBackend = result.srcBackend;
+      storedSrc = payload.src;
+      srcBackend = 'youtube';
     } else {
       toast('No video source provided');
       return null;
@@ -947,10 +972,11 @@ async function createVideo(payload) {
 
   const meta = {
     id: vid, title: payload.title, channelId: cid, kind,
-    thumb: payload.thumb || '', dur: payload.dur || '0:00',
+    thumb: payload.thumb || (srcBackend === 'youtube' ? youtubeThumb(storedSrc) : ''), dur: payload.dur || '0:00',
     views: 0, likes: 0, dislikes: 0, desc: payload.desc || '',
     createdAt: Date.now(), createdBy: PIXLECT.user.uid, srcBackend,
     bytes: Number(payload.file?.size || 0),
+    ...(srcBackend === 'youtube' ? { youtubeId: storedSrc } : {}),
     ...(String(ch.publishingMode || 'FREE').toUpperCase() === 'REVIEW' ? { reviewStatus: 'pending', reviewSubmittedAt: Date.now() } : {})
   };
 
@@ -1570,6 +1596,10 @@ async function setupStudioStats() {
 function viewFeed(ctx) {
   const { state, chanOf, videosSorted, cardHTML, shortCardHTML, emptyState, hasChannel, PIXLECT } = ctx;
 
+  if (state.booting && !state.search) {
+    return `<div style="padding:60px 24px; text-align:center;"><div class="support-spinner" style="width:48px;height:48px;margin:0 auto 16px;"></div><p style="color:var(--muted);font-size:14px;">Loading videos…</p></div>`;
+  }
+
   if (state.search && state.search.trim()) {
     const q = state.search.trim().toLowerCase();
     const tokens = q.split(/\s+/).filter(Boolean);
@@ -1847,7 +1877,7 @@ function viewWatch(ctx, vid) {
   const deleteBtn = canDelete ? `<button class="pill" data-action="del-video" data-video="${esc(vid)}" type="button" style="color:var(--accent)"><svg viewBox="0 0 24 24"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6zM19 4h-3.5l-1-1h-5l-1 1H5v2h14z"/></svg>Delete</button>` : '';
   const adminTag = isAdmin() ? `<span style="display:inline-flex;align-items:center;gap:4px;margin-left:8px;font-size:10.5px;font-weight:800;letter-spacing:.5px;color:var(--warn);background:rgba(251,191,36,.12);padding:3px 8px;border-radius:99px;border:1px solid rgba(251,191,36,.35)">ADMIN</span>` : '';
 
-  return `<div class="watch"><div>${['pending', 'ignored', 'disapproved'].includes(String(v.reviewStatus || '').toLowerCase()) && (isMine || isAdmin()) ? `<div class="admin-note" role="status" style="margin:0 0 12px;padding:14px"><b>Review status: ${esc(String(v.reviewStatus).toUpperCase())}</b>${v.reviewReason ? `<div>${esc(v.reviewReason)}</div>` : ''}${v.reviewStatus === 'pending' || v.reviewStatus === 'ignored' ? '<div>This video is not public while it awaits approval.</div>' : '<div>This video remains private after disapproval.</div>'}</div>` : ''}<div class="player" data-pt-player>
+  return `<div class="watch"><div>${['pending', 'ignored', 'disapproved'].includes(String(v.reviewStatus || '').toLowerCase()) && (isMine || isAdmin()) ? `<div class="admin-note" role="status" style="margin:0 0 12px;padding:14px"><b>Review status: ${esc(String(v.reviewStatus).toUpperCase())}</b>${v.reviewReason ? `<div>${esc(v.reviewReason)}</div>` : ''}${v.reviewStatus === 'pending' || v.reviewStatus === 'ignored' ? '<div>This video is not public while it awaits approval.</div>' : '<div>This video remains private after disapproval.</div>'}</div>` : ''}${v.srcBackend === 'youtube' ? `<div class="player player-yt">${youtubeEmbedHTML(v.youtubeId, v.title)}</div>` : `<div class="player" data-pt-player>
   <div class="loading">Loading video…</div>
   <video data-vid="${esc(vid)}" autoplay playsinline referrerpolicy="origin" poster="${esc(v.thumb || '')}"></video>
   <button class="pt-big-play" type="button" aria-label="Play" data-pt-action="toggle">▶</button>
@@ -1858,7 +1888,7 @@ function viewWatch(ctx, vid) {
     <span class="pt-time"><span class="time-current">0:00</span> / <span class="time-duration">0:00</span></span>
     <button class="pt-ctrl fullscreen" data-pt-action="fullscreen" type="button" aria-label="Fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg></button>
   </div>
-</div><h1 class="w-title">${esc(v.title)}</h1><div class="w-row"><div class="w-chan">${avatarHTML(c, 'lg')}<div style="min-width:0"><a class="nm" href="#/channel/${esc(c.id)}">${esc(c.name)} ${c.verified ? '<span class="admin-verified" title="Verified channel">✓</span>' : ''}</a>${adminTag}<div class="sb" data-dyn="subcount" data-channel="${esc(c.id)}">${fmt(subsOf(c.id))} subscribers</div></div></div><button class="btn-sub ${subbed ? 'subbed' : ''}" data-action="sub" data-channel="${esc(c.id)}" data-dyn="sub" type="button">${subbed ? 'Subscribed' : 'Subscribe'}</button><button class="pill ${liked ? 'active' : ''}" data-action="like" data-video="${esc(vid)}" data-dyn="like" type="button"><svg viewBox="0 0 24 24"><path d="M2 20h3V9H2zm19.8-9.4c0-.9-.7-1.6-1.6-1.6h-5l.8-3.9.03-.3c0-.3-.1-.6-.3-.8L14.9 3 9.4 8.6c-.3.2-.4.6-.4.9V18c0 .9.7 1.6 1.6 1.6h7.2c.7 0 1.2-.4 1.4-1l2.4-5.7c.1-.2.1-.4.1-.6z"/></svg><span class="lbl">${fmt(likesOf(vid))}</span></button><button class="pill ${disliked ? 'active' : ''}" data-action="dislike" data-video="${esc(vid)}" data-dyn="dislike" type="button"><svg viewBox="0 0 24 24"><path d="M2 4h3v11H2zm19.8 9.4c0 .9-.7 1.6-1.6 1.6h-5l.8 3.9.03.3c0 .3-.1.6-.3.8L14.9 21l-5.5-5.6c-.3-.2-.4-.6-.4-.9V6c0-.9.7-1.6 1.6-1.6h7.2c.7 0 1.2.4 1.4 1l2.4 5.7c.1.2.1.4.1.6z"/></svg><span class="lbl">${fmt(dislikesOf(vid))}</span></button>${plMenu}<button class="pill" data-action="share" data-video="${esc(vid)}" type="button"><svg viewBox="0 0 24 24"><path d="M14 9V5l7 7-7 7v-4.1C9.5 12.9 5.6 14.4 3 18c.5-4.5 2.9-8 11-9z"/></svg>Share</button><button class="pill" data-action="${isOfflineDownloaded(vid) ? 'offline-remove' : 'offline-save'}" data-video="${esc(vid)}" type="button">${isOfflineDownloaded(vid) ? 'Saved offline' : 'Download offline'}</button>${reportBtn}${deleteBtn}</div><div class="desc"><span class="stats"><span data-dyn="views" data-video="${esc(vid)}">${fmt(viewsOf(vid))} views</span>· ${esc(timeAgo(v.createdAt))} · ${fmt(likesOf(vid))} likes · ${fmt(dislikesOf(vid))} dislikes · ${v.kind === 'mini' ? 'Mini' : 'Long'}</span>${esc(v.desc || '')}</div><section class="comments"><h2>Comments</h2>${commentForm}<div class="comment-list" id="commentList"><div class="no-comments">Loading comments…</div></div></section></div><aside class="upnext"><h2>Up next</h2>${upNext.length ? upNext.map(x => { const xc = chanOf(x.id); return `<a class="mini-card" href="#/watch/${esc(x.id)}"><div class="t">${thumbHTML(x)}<span class="dur">${esc(x.dur)}</span></div><div style="min-width:0"><h4>${esc(x.title)}</h4><div class="sub">${esc(xc.name)}</div><div class="sub">${fmt(x.views)} views · ${esc(timeAgo(x.createdAt))}</div></div></a>`; }).join('') : `<div class="no-comments">No other videos yet.</div>`}</aside></div>`;
+</div>`}</div><h1 class="w-title">${esc(v.title)}</h1><div class="w-row"><div class="w-chan">${avatarHTML(c, 'lg')}<div style="min-width:0"><a class="nm" href="#/channel/${esc(c.id)}">${esc(c.name)} ${c.verified ? '<span class="admin-verified" title="Verified channel">✓</span>' : ''}</a>${adminTag}<div class="sb" data-dyn="subcount" data-channel="${esc(c.id)}">${fmt(subsOf(c.id))} subscribers</div></div></div><button class="btn-sub ${subbed ? 'subbed' : ''}" data-action="sub" data-channel="${esc(c.id)}" data-dyn="sub" type="button">${subbed ? 'Subscribed' : 'Subscribe'}</button><button class="pill ${liked ? 'active' : ''}" data-action="like" data-video="${esc(vid)}" data-dyn="like" type="button"><svg viewBox="0 0 24 24"><path d="M2 20h3V9H2zm19.8-9.4c0-.9-.7-1.6-1.6-1.6h-5l.8-3.9.03-.3c0-.3-.1-.6-.3-.8L14.9 3 9.4 8.6c-.3.2-.4.6-.4.9V18c0 .9.7 1.6 1.6 1.6h7.2c.7 0 1.2-.4 1.4-1l2.4-5.7c.1-.2.1-.4.1-.6z"/></svg><span class="lbl">${fmt(likesOf(vid))}</span></button><button class="pill ${disliked ? 'active' : ''}" data-action="dislike" data-video="${esc(vid)}" data-dyn="dislike" type="button"><svg viewBox="0 0 24 24"><path d="M2 4h3v11H2zm19.8 9.4c0 .9-.7 1.6-1.6 1.6h-5l.8 3.9.03.3c0 .3-.1.6-.3.8L14.9 21l-5.5-5.6c-.3-.2-.4-.6-.4-.9V6c0-.9.7-1.6 1.6-1.6h7.2c.7 0 1.2.4 1.4 1l2.4 5.7c.1.2.1.4.1.6z"/></svg><span class="lbl">${fmt(dislikesOf(vid))}</span></button>${plMenu}<button class="pill" data-action="share" data-video="${esc(vid)}" type="button"><svg viewBox="0 0 24 24"><path d="M14 9V5l7 7-7 7v-4.1C9.5 12.9 5.6 14.4 3 18c.5-4.5 2.9-8 11-9z"/></svg>Share</button><button class="pill" data-action="${isOfflineDownloaded(vid) ? 'offline-remove' : 'offline-save'}" data-video="${esc(vid)}" type="button">${isOfflineDownloaded(vid) ? 'Saved offline' : 'Download offline'}</button>${reportBtn}${deleteBtn}</div><div class="desc"><span class="stats"><span data-dyn="views" data-video="${esc(vid)}">${fmt(viewsOf(vid))} views</span>· ${esc(timeAgo(v.createdAt))} · ${fmt(likesOf(vid))} likes · ${fmt(dislikesOf(vid))} dislikes · ${v.kind === 'mini' ? 'Mini' : 'Long'}</span>${esc(v.desc || '')}</div><section class="comments"><h2>Comments</h2>${commentForm}<div class="comment-list" id="commentList"><div class="no-comments">Loading comments…</div></div></section></div><aside class="upnext"><h2>Up next</h2>${upNext.length ? upNext.map(x => { const xc = chanOf(x.id); return `<a class="mini-card" href="#/watch/${esc(x.id)}"><div class="t">${thumbHTML(x)}<span class="dur">${esc(x.dur)}</span></div><div style="min-width:0"><h4>${esc(x.title)}</h4><div class="sub">${esc(xc.name)}</div><div class="sub">${fmt(x.views)} views · ${esc(timeAgo(x.createdAt))}</div></div></a>`; }).join('') : `<div class="no-comments">No other videos yet.</div>`}</aside></div>`;
 }
 
 function setupCommentForm(ctx, vid) {
@@ -2023,7 +2053,7 @@ function miniSectionHTML(v, ctx, viewerMode) {
   const canDelete = isMine || isAdmin();
   const canReport = PIXLECT.user && !isMine;
 
-  return `<section class="mini" data-mini="${esc(v.id)}" ${viewerMode ? `id="mini-${esc(v.id)}"` : ''}><div class="mini-inner"><video data-vid="${esc(v.id)}" loop playsinline preload="metadata" referrerpolicy="origin" poster="${esc(v.thumb || '')}"></video><div class="shade"></div><button class="mute-btn" data-action="mute" type="button" aria-label="Turn video sound off" title="Turn video sound off">🔊</button>${viewerMode ? `<a class="mini-close" href="#/minis" title="Back to Minis">✕</a>` : ''}<div class="rail"><button class="rail-btn" data-action="like" data-video="${esc(v.id)}" data-dyn="like" type="button"><span class="circ"><svg viewBox="0 0 24 24"><path d="M2 20h3V9H2zm19.8-9.4c0-.9-.7-1.6-1.6-1.6h-5l.8-3.9.03-.3c0-.3-.1-.6-.3-.8L14.9 3 9.4 8.6c-.3.2-.4.6-.4.9V18c0 .9.7 1.6 1.6 1.6h7.2c.7 0 1.2-.4 1.4-1l2.4-5.7c.1-.2.1-.4.1-.6z"/></svg></span><span class="lbl">${fmt(v.likes)}</span></button><button class="rail-btn" data-action="sub" data-channel="${esc(c.id)}" data-dyn="sub" type="button"><span class="circ"><svg viewBox="0 0 24 24"><path d="M12 12a5 5 0 1 0-5-5 5 5 0 0 0 5 5zm0 2c-4 0-8 2-8 4.5V21h16v-2.5C20 16 16 14 12 14z"/></svg></span></button><details class="mini-more"><summary class="rail-btn" aria-label="More video actions"><span class="circ more-circ">⋯</span><span class="lbl">More</span></summary><div class="mini-more-menu"><button class="mini-more-item" data-action="dislike" data-video="${esc(v.id)}" data-dyn="dislike" type="button"><svg viewBox="0 0 24 24"><path d="M2 4h3v11H2zm19.8 9.4c0 .9-.7 1.6-1.6 1.6h-5l.8 3.9.03.3c0 .3-.1.6-.3.8L14.9 21l-5.5-5.6c-.3-.2-.4-.6-.4-.9V6c0-.9.7-1.6 1.6-1.6h7.2c.7 0 1.2.4 1.4 1l2.4 5.7c.1.2.1.4.1.6z"/></svg><span>Dislike <span class="lbl">${fmt(v.dislikes)}</span></span></button><button class="mini-more-item" data-action="share" data-video="${esc(v.id)}" type="button"><svg viewBox="0 0 24 24"><path d="M14 9V5l7 7-7 7v-4.1C9.5 12.9 5.6 14.4 3 18c.5-4.5 2.9-8 11-9z"/></svg><span>Share</span></button><button class="mini-more-item" data-action="${isOfflineDownloaded(v.id) ? 'offline-remove' : 'offline-save'}" data-video="${esc(v.id)}" type="button"><span class="more-download-icon">↓</span><span>${isOfflineDownloaded(v.id) ? 'Remove download' : 'Download offline'}</span></button>${canReport ? `<button class="mini-more-item" data-action="report-video" data-video="${esc(v.id)}" type="button"><svg viewBox="0 0 24 24"><path d="M12 2L1 21h22zM13 18h-2v-2h2zm0-4h-2V9h2z"/></svg><span>Report</span></button>` : ''}${canDelete ? `<button class="mini-more-item" data-action="del-video" data-video="${esc(v.id)}" type="button"><svg viewBox="0 0 24 24"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6zM19 4h-3.5l-1-1h-5l-1 1H5v2h14z"/></svg><span>Delete</span></button>` : ''}</div></details></div><div class="bottom"><div class="ch">${avatarHTML(c, 'sm')}<a class="nm" href="#/channel/${esc(c.id)}">${esc(c.name)}</a></div><h3>${esc(v.title)}</h3><div class="views" data-dyn="views" data-video="${esc(v.id)}">${fmt(v.views)} views</div></div></div></section>`;
+  return `<section class="mini" data-mini="${esc(v.id)}" ${viewerMode ? `id="mini-${esc(v.id)}"` : ''}><div class="mini-inner">${v.srcBackend === 'youtube' ? youtubeEmbedHTML(v.youtubeId, v.title) : `<video data-vid="${esc(v.id)}" loop playsinline preload="metadata" referrerpolicy="origin" poster="${esc(v.thumb || '')}"></video>`}<div class="shade"></div><button class="mute-btn" data-action="mute" type="button" aria-label="Turn video sound off" title="Turn video sound off">🔊</button>${viewerMode ? `<a class="mini-close" href="#/minis" title="Back to Minis">✕</a>` : ''}<div class="rail"><button class="rail-btn" data-action="like" data-video="${esc(v.id)}" data-dyn="like" type="button"><span class="circ"><svg viewBox="0 0 24 24"><path d="M2 20h3V9H2zm19.8-9.4c0-.9-.7-1.6-1.6-1.6h-5l.8-3.9.03-.3c0-.3-.1-.6-.3-.8L14.9 3 9.4 8.6c-.3.2-.4.6-.4.9V18c0 .9.7 1.6 1.6 1.6h7.2c.7 0 1.2-.4 1.4-1l2.4-5.7c.1-.2.1-.4.1-.6z"/></svg></span><span class="lbl">${fmt(v.likes)}</span></button><button class="rail-btn" data-action="sub" data-channel="${esc(c.id)}" data-dyn="sub" type="button"><span class="circ"><svg viewBox="0 0 24 24"><path d="M12 12a5 5 0 1 0-5-5 5 5 0 0 0 5 5zm0 2c-4 0-8 2-8 4.5V21h16v-2.5C20 16 16 14 12 14z"/></svg></span></button><details class="mini-more"><summary class="rail-btn" aria-label="More video actions"><span class="circ more-circ">⋯</span><span class="lbl">More</span></summary><div class="mini-more-menu"><button class="mini-more-item" data-action="dislike" data-video="${esc(v.id)}" data-dyn="dislike" type="button"><svg viewBox="0 0 24 24"><path d="M2 4h3v11H2zm19.8 9.4c0 .9-.7 1.6-1.6 1.6h-5l.8 3.9.03.3c0 .3-.1.6-.3.8L14.9 21l-5.5-5.6c-.3-.2-.4-.6-.4-.9V6c0-.9.7-1.6 1.6-1.6h7.2c.7 0 1.2.4 1.4 1l2.4 5.7c.1.2.1.4.1.6z"/></svg><span>Dislike <span class="lbl">${fmt(v.dislikes)}</span></span></button><button class="mini-more-item" data-action="share" data-video="${esc(v.id)}" type="button"><svg viewBox="0 0 24 24"><path d="M14 9V5l7 7-7 7v-4.1C9.5 12.9 5.6 14.4 3 18c.5-4.5 2.9-8 11-9z"/></svg><span>Share</span></button><button class="mini-more-item" data-action="${isOfflineDownloaded(v.id) ? 'offline-remove' : 'offline-save'}" data-video="${esc(v.id)}" type="button"><span class="more-download-icon">↓</span><span>${isOfflineDownloaded(v.id) ? 'Remove download' : 'Download offline'}</span></button>${canReport ? `<button class="mini-more-item" data-action="report-video" data-video="${esc(v.id)}" type="button"><svg viewBox="0 0 24 24"><path d="M12 2L1 21h22zM13 18h-2v-2h2zm0-4h-2V9h2z"/></svg><span>Report</span></button>` : ''}${canDelete ? `<button class="mini-more-item" data-action="del-video" data-video="${esc(v.id)}" type="button"><svg viewBox="0 0 24 24"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6zM19 4h-3.5l-1-1h-5l-1 1H5v2h14z"/></svg><span>Delete</span></button>` : ''}</div></details></div><div class="bottom"><div class="ch">${avatarHTML(c, 'sm')}<a class="nm" href="#/channel/${esc(c.id)}">${esc(c.name)}</a></div><h3>${esc(v.title)}</h3><div class="views" data-dyn="views" data-video="${esc(v.id)}">${fmt(v.views)} views</div></div></div></section>`;
 }
 
 let miniObserver = null;
@@ -2068,7 +2098,7 @@ function viewCreate() {
   const ch = myChannel();
   const channelOptions = channels.map(c => `<option value="${esc(c.id)}"${c.id === ch.id ? ' selected' : ''}>${esc(c.name)}</option>`).join('');
 
-  return `<div class="form-wrap"><h1>Upload to PIXELTube</h1><p class="lede">Publishing to <b>${esc(ch.name)}</b>. By uploading, you agree to our <a href="#/guidelines" style="color:var(--accent)">Community Guidelines</a>.</p><div class="quota-card" id="quotaCard" hidden><div class="quota-head"><span class="quota-plan" id="quotaPlan">Standard plan</span><span class="quota-amount" id="quotaAmount">—</span></div><div class="quota-track"><i id="quotaFill"></i></div><div class="quota-foot" id="quotaFoot">5 GB storage · 5 GB per week</div></div><form id="createForm" autocomplete="off">${channels.length > 1 ? `<div class="field"><label for="f-channel">Publish as *</label><select id="f-channel">${channelOptions}</select></div>` : ''}<div class="field"><label for="f-title">Title *</label><input id="f-title" type="text" maxlength="120" required placeholder="What's your video called?" /></div><div class="field"><label>Video source *</label><div class="source-tabs"><button type="button" class="source-tab active" data-source="upload">📁 Upload file</button><button type="button" class="source-tab" data-source="url">🔗 Paste URL</button></div><div id="paneUpload"><div class="dropzone" id="dropzone"><input type="file" id="f-file" accept="video/mp4,video/webm,video/quicktime" /><div id="dropzoneEmpty"><div class="dz-icon">⬆️</div><div class="dz-title">Click to choose or drop a video</div><div class="dz-sub">MP4, WebM or MOV — 5 GB storage (10 GB when verified). Standard channels upload 5 GB per week.</div></div><div id="dropzoneFile" class="dz-file" style="display:none"><div style="font-size:30px">🎬</div><div style="min-width:0;text-align:left"><div class="nm" id="dzFileName">video.mp4</div><div class="sz" id="dzFileSize">—</div></div></div><div class="progress" id="progress" style="display:none"><div class="bar" id="progressBar"></div></div><div class="lbl" id="progressLabel" style="display:none"></div></div><div class="size-warn" id="sizeWarn" style="display:none"></div></div><div id="paneUrl" style="display:none"><input id="f-src" type="url" placeholder="https://example.com/video.mp4" /></div></div><div class="field"><label>Thumbnail</label><div class="thumb-preview" id="thumbPreview"><div class="empty" id="thumbPreviewEmpty">No thumbnail yet — upload a video to auto‑generate one.</div><img id="thumbPreviewImg" style="display:none" alt="" /><span class="badge" id="thumbPreviewBadge" style="display:none">AUTO</span></div><div class="source-tabs" style="margin-top:6px"><button type="button" class="source-tab thumb-tab active" data-thumb="auto">✨ Auto</button><button type="button" class="source-tab thumb-tab" data-thumb="upload">🖼️ Upload</button><button type="button" class="source-tab thumb-tab" data-thumb="url">🔗 URL</button></div><div id="thumbPaneAuto"><div class="info-note" id="thumbAutoNote">Auto‑thumbnail will be captured from the video you upload.</div></div><div id="thumbPaneUpload" style="display:none"><div class="dropzone" id="thumbDropzone"><input type="file" id="f-thumbfile" accept="image/*" /><div id="thumbDzEmpty"><div class="dz-icon">🖼️</div><div class="dz-title">Click to choose an image</div><div class="dz-sub">JPG, PNG, WebP · resized to 480px wide</div></div><div id="thumbDzFile" class="dz-file" style="display:none"><div style="font-size:30px">🖼️</div><div style="min-width:0;text-align:left"><div class="nm" id="thumbDzName">image.jpg</div><div class="sz" id="thumbDzSize">—</div></div></div></div></div><div id="thumbPaneUrl" style="display:none"><input id="f-thumb" type="url" placeholder="https://example.com/thumb.jpg" /></div></div><div class="form-row"><div class="field"><label for="f-kind">Type</label><select id="f-kind"><option value="long">Long</option><option value="mini">Mini / Short</option></select></div><div class="field"><label for="f-dur">Duration</label><input id="f-dur" type="text" placeholder="e.g. 4:21" value="0:00" /></div></div><div class="field"><label for="f-desc">Description</label><textarea id="f-desc" maxlength="4000" placeholder="Tell viewers about your video…"></textarea></div><div class="form-actions"><a class="btn-secondary" href="#/">Cancel</a><button type="submit" class="btn-primary" id="createSubmit">Publish</button></div></form></div>`;
+  return `<div class="form-wrap"><h1>Upload to PIXELTube</h1><p class="lede">Publishing to <b>${esc(ch.name)}</b>. By uploading, you agree to our <a href="#/guidelines" style="color:var(--accent)">Community Guidelines</a>.</p><div class="quota-card" id="quotaCard" hidden><div class="quota-head"><span class="quota-plan" id="quotaPlan">Standard plan</span><span class="quota-amount" id="quotaAmount">—</span></div><div class="quota-track"><i id="quotaFill"></i></div><div class="quota-foot" id="quotaFoot">5 GB storage · 5 GB per week</div></div><form id="createForm" autocomplete="off">${channels.length > 1 ? `<div class="field"><label for="f-channel">Publish as *</label><select id="f-channel">${channelOptions}</select></div>` : ''}<div class="field"><label for="f-title">Title *</label><input id="f-title" type="text" maxlength="120" required placeholder="What's your video called?" /></div><div class="field"><label>Video source *</label><div class="source-tabs"><button type="button" class="source-tab active" data-source="upload">📁 Upload file</button><button type="button" class="source-tab" data-source="youtube">▶ YouTube</button></div><div id="paneUpload"><div class="dropzone" id="dropzone"><input type="file" id="f-file" accept="video/mp4,video/webm,video/quicktime" /><div id="dropzoneEmpty"><div class="dz-icon">⬆️</div><div class="dz-title">Click to choose or drop a video</div><div class="dz-sub">MP4, WebM or MOV — 5 GB storage (10 GB when verified). Standard channels upload 5 GB per week.</div></div><div id="dropzoneFile" class="dz-file" style="display:none"><div style="font-size:30px">🎬</div><div style="min-width:0;text-align:left"><div class="nm" id="dzFileName">video.mp4</div><div class="sz" id="dzFileSize">—</div></div></div><div class="progress" id="progress" style="display:none"><div class="bar" id="progressBar"></div></div><div class="lbl" id="progressLabel" style="display:none"></div></div><div class="size-warn" id="sizeWarn" style="display:none"></div></div><div id="paneYoutube" style="display:none"><input id="f-src" type="text" placeholder="https://www.youtube.com/watch?v=… or video ID" /><div class="info-note">Videos are embedded from YouTube and play on PIXELTube. Only public or unlisted YouTube videos work.</div></div></div><div class="field"><label>Thumbnail</label><div class="thumb-preview" id="thumbPreview"><div class="empty" id="thumbPreviewEmpty">No thumbnail yet — upload a video to auto‑generate one.</div><img id="thumbPreviewImg" style="display:none" alt="" /><span class="badge" id="thumbPreviewBadge" style="display:none">AUTO</span></div><div class="source-tabs" style="margin-top:6px"><button type="button" class="source-tab thumb-tab active" data-thumb="auto">✨ Auto</button><button type="button" class="source-tab thumb-tab" data-thumb="upload">🖼️ Upload</button><button type="button" class="source-tab thumb-tab" data-thumb="url">🔗 URL</button></div><div id="thumbPaneAuto"><div class="info-note" id="thumbAutoNote">Auto‑thumbnail will be captured from the video you upload.</div></div><div id="thumbPaneUpload" style="display:none"><div class="dropzone" id="thumbDropzone"><input type="file" id="f-thumbfile" accept="image/*" /><div id="thumbDzEmpty"><div class="dz-icon">🖼️</div><div class="dz-title">Click to choose an image</div><div class="dz-sub">JPG, PNG, WebP · resized to 480px wide</div></div><div id="thumbDzFile" class="dz-file" style="display:none"><div style="font-size:30px">🖼️</div><div style="min-width:0;text-align:left"><div class="nm" id="thumbDzName">image.jpg</div><div class="sz" id="thumbDzSize">—</div></div></div></div></div><div id="thumbPaneUrl" style="display:none"><input id="f-thumb" type="url" placeholder="https://example.com/thumb.jpg" /></div></div><div class="form-row"><div class="field"><label for="f-kind">Type</label><select id="f-kind"><option value="long">Long</option><option value="mini">Mini / Short</option></select></div><div class="field"><label for="f-dur">Duration</label><input id="f-dur" type="text" placeholder="e.g. 4:21" value="0:00" /></div></div><div class="field"><label for="f-desc">Description</label><textarea id="f-desc" maxlength="4000" placeholder="Tell viewers about your video…"></textarea></div><div class="form-actions"><a class="btn-secondary" href="#/">Cancel</a><button type="submit" class="btn-primary" id="createSubmit">Publish</button></div></form></div>`;
 }
 
 function setupCreateForm() {
@@ -2083,7 +2113,7 @@ function setupCreateForm() {
   const channelSelect = document.getElementById('f-channel');
   const tabs = $$('.source-tab[data-source]');
   const paneUpload = document.getElementById('paneUpload');
-  const paneUrl = document.getElementById('paneUrl');
+  const paneYoutube = document.getElementById('paneYoutube');
   let sourceMode = 'upload';
 
   tabs.forEach(t => t.addEventListener('click', () => {
@@ -2091,7 +2121,7 @@ function setupCreateForm() {
     t.classList.add('active');
     sourceMode = t.dataset.source;
     paneUpload.style.display = sourceMode === 'upload' ? '' : 'none';
-    paneUrl.style.display = sourceMode === 'url' ? '' : 'none';
+    paneYoutube.style.display = sourceMode === 'youtube' ? '' : 'none';
   }));
 
   const dropzone = document.getElementById('dropzone');
@@ -2268,7 +2298,7 @@ function setupCreateForm() {
     const dur = document.getElementById('f-dur').value.trim() || '0:00'; const desc = document.getElementById('f-desc').value.trim();
     if (!title) { toast('Title is required'); return; }
     let src = ''; let file = null;
-    if (sourceMode === 'url') { src = document.getElementById('f-src').value.trim(); if (!src) { toast('Paste a video URL'); return; } }
+    if (sourceMode === 'youtube') { src = youtubeIdFrom(document.getElementById('f-src').value); if (!src) { toast('Paste a valid YouTube link or video ID'); return; } }
     else { if (!pickedFile) { toast('Choose a video file first'); return; } if (!validate()) { toast('File exceeds the limit'); return; } file = pickedFile; }
     const thumb = currentThumb();
     if (file) {
@@ -2359,6 +2389,7 @@ document.addEventListener('click', async (e) => {
     el.disabled = true; el.textContent = 'Saving…';
     try {
       const vid = el.dataset.video;
+      if (state.videos[vid]?.srcBackend === 'youtube') throw new Error('YouTube videos cannot be downloaded.');
       const sourceUrl = await storage.resolvePlaybackUrl(CTX, vid);
       if (!sourceUrl) throw new Error('Video source is unavailable.');
       await saveOfflineVideo(state.videos[vid], chanOf(vid), sourceUrl);

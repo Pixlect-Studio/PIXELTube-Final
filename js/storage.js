@@ -561,6 +561,7 @@ export async function resolvePlaybackUrl(ctx, vid) {
   if (!v) return '';
 
   const backend = v.srcBackend || 'firebase';
+  if (backend === 'youtube') return ''; // embedded by main.js, no direct media URL
 
   if (backend === 'bunny') {
     await ensureEnv();
