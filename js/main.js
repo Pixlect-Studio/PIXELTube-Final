@@ -31,7 +31,7 @@ import { viewGame, initGame } from './game.js?v=2';
 import { initSupport } from './ai.js?v=102';
 import './apps.js?v=104';
 import { viewEmbed, initEmbed, hasEmbed } from './embeds.js?v=1';
-import { getAdConfig, adSources, bindAdminAds } from './ads.js?v=1';
+import { getAdConfig, adSources, bindAdminAds, parseAdSource } from './ads.js?v=1';
 import {
   FIREBASE_PRIMARY,
   FIREBASE_BACKUP,
@@ -2018,16 +2018,22 @@ function initAdBreaks(video, player) {
 function startAdBreak(video, player, schedule) {
   const cfg = getAdConfig();
   if (!cfg.enabled) { if (schedule) schedule(); return; }
-  const src = pickAd();
-  if (!src || activeAd) { if (schedule) schedule(); return; }
+  const entry = pickAd();
+  if (!entry || activeAd) { if (schedule) schedule(); return; }
+  const { src, link } = parseAdSource(entry);
 
   const badge = esc(cfg.badgeText || 'AD');
   const skipBtn = cfg.skippable ? `<button class="pt-ad-skip" type="button">Skip ad ✕</button>` : '';
+  /* Top-left box: badge, and when the ad has a promo link, the whole
+     box becomes an anchor that opens the advertiser's site in a tab. */
+  const tagInner = link
+    ? `<a class="pt-ad-linkbox" href="${esc(link)}" target="_blank" rel="noopener sponsored"><span class="pt-ad-tag">${badge}</span><span class="pt-ad-visit">Visit site ↗</span></a>`
+    : `<div class="pt-ad-tag">${badge}</div>`;
   const box = document.createElement('div');
   box.className = 'pt-ad-break';
   box.innerHTML = `
     <video class="pt-ad-video" src="${esc(src)}" autoplay playsinline muted></video>
-    <div class="pt-ad-tag">${badge}</div>
+    ${tagInner}
     ${skipBtn}
     <div class="pt-ad-count">Ad playing…</div>`;
   player.appendChild(box);

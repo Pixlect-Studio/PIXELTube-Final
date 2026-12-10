@@ -19,6 +19,9 @@ const AD_CONFIG_KEY = 'pixeltube_ad_config';
 export const AD_DEFAULTS = {
   enabled: true,
   sources: ['ads/bloxz_ad.mp4'],
+  /* Each source may be "path" or "path|https://advertiser-site.com".
+     When a link is present, a clickable box appears top-left on the
+     ad overlay and opens the advertiser's site in a new tab. */
   firstMin: 8,      /* seconds of playback before the first break */
   firstMax: 15,
   gapMin: 20,       /* playback seconds between later breaks */
@@ -30,10 +33,10 @@ export const AD_DEFAULTS = {
 
 export function getAdConfig() {
   let saved = {};
-  try { saved = JSON.parse(localStorage.getItem(AD_CONFIG_KEY) || '{}'); } catch (_) {}
+  try { saved = JSON.parse(localStorage.getItem(AD_CONFIG_KEY) || '{}'); } catch (_) { }
   const cfg = { ...AD_DEFAULTS, ...saved };
   if (!Array.isArray(cfg.sources) || !cfg.sources.length) cfg.sources = [...AD_DEFAULTS.sources];
-  ['firstMin','firstMax','gapMin','gapMax','failsafeSeconds'].forEach(k => {
+  ['firstMin', 'firstMax', 'gapMin', 'gapMax', 'failsafeSeconds'].forEach(k => {
     cfg[k] = Number(cfg[k]) || AD_DEFAULTS[k];
   });
   if (cfg.firstMin > cfg.firstMax) cfg.firstMin = cfg.firstMax;
@@ -51,12 +54,23 @@ export function saveAdConfig(partial) {
 }
 
 export function resetAdConfig() {
-  try { localStorage.removeItem(AD_CONFIG_KEY); } catch (_) {}
+  try { localStorage.removeItem(AD_CONFIG_KEY); } catch (_) { }
   return { ...AD_DEFAULTS };
 }
 
 export function adSources() {
   return getAdConfig().sources.filter(Boolean);
+}
+
+/* Split "path|https://site" into { src, link }. link is '' when absent. */
+export function parseAdSource(entry) {
+  const raw = String(entry || '');
+  const idx = raw.indexOf('|');
+  if (idx === -1) return { src: raw.trim(), link: '' };
+  const src = raw.slice(0, idx).trim();
+  let link = raw.slice(idx + 1).trim();
+  if (link && !/^https?:\/\//i.test(link)) link = 'https://' + link;
+  return { src, link: /^https?:\/\/.+/i.test(link) ? link : '' };
 }
 
 /* ============================================================
@@ -100,7 +114,7 @@ export function viewAdminAds(ctx) {
 
     <section class="admin-section">
       <h2>Ad videos</h2>
-      <p class="admin-meta">One file path or URL per row. One is picked at random for each break. Files should live in the project's <code>ads/</code> folder.</p>
+      <p class="admin-meta">One entry per row: <code>ads/file.mp4</code> or <code>ads/file.mp4|https://advertiser-site.com</code>. The part after <code>|</code> (optional) makes a clickable box on the ad that opens that site in a new tab. One entry is picked at random for each break.</p>
       <div id="adSrcList">${srcRows}</div>
       <button class="btn-secondary" data-ad-src-add type="button">+ Add ad video</button>
     </section>
@@ -148,7 +162,7 @@ export function bindAdminAds(root, saveHook) {
       const list = root.querySelector('#adSrcList');
       const row = document.createElement('div');
       row.className = 'ad-src-row';
-      row.innerHTML = `<input type="text" data-ad-src placeholder="ads/your_ad.mp4" maxlength="300"><button class="btn-secondary" data-ad-src-remove="new" type="button" title="Remove">✕</button>`;
+      row.innerHTML = `<input type="text" data-ad-src placeholder="ads/your_ad.mp4|https://site.com" maxlength="400"><button class="btn-secondary" data-ad-src-remove="new" type="button" title="Remove">✕</button>`;
       list.appendChild(row);
       return;
     }
@@ -185,7 +199,7 @@ export function bindAdminAds(root, saveHook) {
 
     if (btn.hasAttribute('data-ad-preview')) {
       status('Playing a preview break on any visible video player…');
-      try { window.dispatchEvent(new CustomEvent('pixeltube:ad-preview')); } catch (_) {}
+      try { window.dispatchEvent(new CustomEvent('pixeltube:ad-preview')); } catch (_) { }
     }
   });
 }

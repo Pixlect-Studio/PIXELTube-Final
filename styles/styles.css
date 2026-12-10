@@ -746,6 +746,19 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
   color:var(--muted);font-size:12px;font-weight:650;
 }
 .studio-back:hover,.admin-back:hover{color:var(--text)}
+/* Studio sidebar Create button */
+.studio-create-btn{
+  margin:14px 12px;
+  display:flex;align-items:center;justify-content:center;gap:8px;
+  background:var(--accent);color:var(--chipText);
+  border-radius:12px;padding:11px 16px;
+  font-weight:800;font-size:14px;letter-spacing:.2px;
+  text-decoration:none;
+  transition:filter .15s ease,transform .1s ease;
+  box-shadow:0 4px 14px rgba(0,0,0,.3);
+}
+.studio-create-btn:hover{filter:brightness(1.12)}
+.studio-create-btn:active{transform:scale(.98)}
 .admin-badge{
   display:flex;align-items:center;gap:8px;padding:9px 10px;border:1px solid var(--line);
   border-radius:10px;background:var(--surface2);font-size:11px;font-weight:900;letter-spacing:.7px;
@@ -1579,18 +1592,58 @@ body{
 .mini-inner { position: relative; }
 .mini-inner .pt-ad-break { border-radius: 12px; }
 
+/* Clickable advertiser box (top-left of the ad overlay) */
+.pt-ad-linkbox {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(0, 0, 0, .62);
+  border: 1px solid rgba(255, 255, 255, .18);
+  border-radius: 10px;
+  padding: 5px 8px 5px 5px;
+  text-decoration: none;
+  backdrop-filter: blur(4px);
+  transition: background .15s ease, border-color .15s ease;
+}
+.pt-ad-linkbox:hover {
+  background: rgba(0, 0, 0, .85);
+  border-color: rgba(255, 255, 255, .38);
+}
+.pt-ad-linkbox .pt-ad-tag {
+  position: static;
+  top: auto; left: auto;
+  margin: 0;
+}
+.pt-ad-visit {
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .2px;
+  white-space: nowrap;
+}
+.pt-ad-visit::after { content: ''; }
+.pt-ad-linkbox:not(:hover) .pt-ad-visit { opacity: .9; }
+
 /* ============================================================
    ADMIN — Ad Manager editor
    ============================================================ */
-.ad-check{display:flex;align-items:center;gap:9px;margin:8px 0;font-size:14px;cursor:pointer}
+.ad-check{display:flex;align-items:center;gap:9px;margin:10px 0;font-size:14px;cursor:pointer;user-select:none}
 .ad-check input{width:16px;height:16px;accent-color:var(--accent)}
-.ad-field{margin:10px 0}
-.ad-field label{display:block;font-size:12px;font-weight:700;color:var(--muted);margin-bottom:5px;letter-spacing:.3px}
-.ad-field input{background:var(--surface);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:9px 12px;font-size:14px;width:100%;max-width:260px;box-sizing:border-box}
-.ad-field input:focus{outline:none;border-color:var(--accent)}
-.ad-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;max-width:640px}
-.ad-src-row{display:flex;gap:8px;margin:6px 0;max-width:520px}
-.ad-src-row input{flex:1;background:var(--surface);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:9px 12px;font-size:13.5px;box-sizing:border-box}
+.ad-field{margin:12px 0}
+.ad-field label{display:block;font-size:11.5px;font-weight:700;color:var(--muted);margin-bottom:6px;letter-spacing:.5px;text-transform:uppercase}
+.ad-field input{background:var(--surface2);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:10px 13px;font-size:14px;width:100%;max-width:280px;box-sizing:border-box;transition:border-color .15s ease,background .15s ease}
+.ad-field input:hover{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
+.ad-field input:focus{outline:none;border-color:var(--accent);background:var(--surface)}
+.ad-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;max-width:680px}
+.ad-src-row{display:flex;gap:8px;margin:8px 0;max-width:560px;align-items:center}
+.ad-src-row input{flex:1;background:var(--surface2);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:10px 13px;font-size:13.5px;box-sizing:border-box;transition:border-color .15s ease}
+.ad-src-row input:hover{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
 .ad-src-row input:focus{outline:none;border-color:var(--accent)}
-#adSrcList{margin:10px 0}
-.admin-meta code{background:rgba(255,255,255,.06);padding:1px 5px;border-radius:4px;font-size:12px}
+.ad-src-row .btn-secondary{flex:none;padding:9px 12px;border-radius:10px}
+#adSrcList{margin:12px 0;padding:12px;background:rgba(255,255,255,.025);border:1px solid var(--line);border-radius:12px}
+.admin-meta code{background:rgba(255,255,255,.07);padding:2px 6px;border-radius:5px;font-size:12px}
+.admin-section .ad-check:first-child{margin-top:4px}
+.admin-control-grid{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:8px}

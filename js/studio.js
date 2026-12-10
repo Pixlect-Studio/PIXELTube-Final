@@ -93,12 +93,17 @@ function studioSidebarHTML(ctx, ch, active) {
       </div>
 
       <nav class="studio-nav">
-        ${items.map(it => `
+        ${items.filter(it => it.id !== 'create').map(it => `
           <a class="studio-nav-item ${active === it.id ? 'active' : ''}" href="${it.href}">
             ${it.label}
           </a>
         `).join('')}
       </nav>
+
+      <a class="studio-create-btn" href="#/create" title="Upload a new video">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z"/></svg>
+        Create
+      </a>
 
       <a class="studio-back" href="#/">← Back to PIXELTube</a>
     </aside>
