@@ -1946,6 +1946,108 @@ function setupCommentForm(ctx, vid) {
 }
 
 /* ============================================================
+   AD BREAKS — mid-roll ads played from the local ads/ folder.
+   Every ad/*.mp4 is pooled automatically. An ad break fires at
+   a random point in playback (roughly every 90–180 seconds) for
+   both Longs (watch page) and Minis, and pauses the real video
+   while the ad plays. Ads always start muted so autoplay is
+   guaranteed; the viewer's original mute state is restored after.
+   ============================================================ */
+const AD_SOURCES = [
+  'ads/bloxz_ad.mp4'
+];
+const AD_BREAK_MIN_GAP = 90;   /* seconds between ad breaks (min) */
+const AD_BREAK_MAX_GAP = 180;  /* seconds between ad breaks (max) */
+
+let adPool = null;
+let adAudioCache = {};
+
+function adBreakFiles() {
+  if (adPool) return adPool;
+  adPool = AD_SOURCES.filter(s => !!s);
+  return adPool;
+}
+
+function pickAd() {
+  const files = adBreakFiles();
+  if (!files.length) return null;
+  return files[Math.floor(Math.random() * files.length)];
+}
+
+function nextAdBreakDelay() {
+  return AD_BREAK_MIN_GAP + Math.random() * (AD_BREAK_MAX_GAP - AD_BREAK_MIN_GAP);
+}
+
+let activeAd = null;
+
+function initAdBreaks(video, player) {
+  if (player.dataset.adWired === '1') return;
+  player.dataset.adWired = '1';
+
+  let timer = null;
+  let scheduled = false;
+
+  const clearTimer = () => { if (timer) { clearTimeout(timer); timer = null; } };
+
+  const schedule = () => {
+    clearTimer();
+    if (scheduled) return;
+    scheduled = true;
+    timer = setTimeout(() => {
+      scheduled = false;
+      if (!video.paused && video.duration && isFinite(video.duration)) startAdBreak(video, player, schedule);
+    }, nextAdBreakDelay() * 1000);
+  };
+
+  video.addEventListener('play', () => { if (!activeAd && !scheduled) schedule(); });
+  video.addEventListener('pause', clearTimer);
+  video.addEventListener('ended', clearTimer);
+  video.addEventListener('seeking', () => { if (activeAd) endAdBreak(video, player); });
+}
+
+function startAdBreak(video, player, schedule) {
+  const src = pickAd();
+  if (!src || activeAd) { if (schedule) schedule(); return; }
+
+  const box = document.createElement('div');
+  box.className = 'pt-ad-break';
+  box.innerHTML = `
+    <video class="pt-ad-video" src="${esc(src)}" autoplay playsinline muted></video>
+    <div class="pt-ad-tag">AD</div>
+    <button class="pt-ad-skip" type="button">Skip ad ✕</button>
+    <div class="pt-ad-count">Ad playing…</div>`;
+  player.appendChild(box);
+
+  const ad = box.querySelector('video');
+  const skip = box.querySelector('.pt-ad-skip');
+  const wasMuted = video.muted;
+  video.pause();
+  video.muted = true;
+
+  activeAd = { box, video, player, wasMuted, finished: false };
+
+  const done = () => {
+    if (activeAd && activeAd.box === box) endAdBreak(video, player);
+    if (schedule) schedule();
+  };
+  ad.addEventListener('ended', done);
+  ad.addEventListener('error', done);
+  skip.addEventListener('click', (e) => { e.preventDefault(); done(); });
+
+  /* Failsafe: never trap the viewer for more than 45 seconds. */
+  setTimeout(done, 45000);
+}
+
+function endAdBreak(video, player) {
+  if (!activeAd || activeAd.video !== video) return;
+  const { box, wasMuted, finished } = activeAd;
+  activeAd = null;
+  video.muted = wasMuted;
+  if (!finished) video.play().catch(() => {});
+  box.remove();
+}
+
+/* ============================================================
    MINIS FEED RANKING — personalizes the vertical scroll feed
    like YouTube Shorts: liked videos, subscribed channels and
    your search history all push matching Minis to the top.
@@ -2125,6 +2227,7 @@ function setupMinis(ctx) {
   vids.forEach(v => {
     const box = v.closest('.mini-inner[data-mini-box]');
     if (!box) return;
+    initAdBreaks(v, box);
     if (box.dataset.fitWired !== '1') {
       box.dataset.fitWired = '1';
       const refit = () => fitMiniBox(box);
@@ -2894,6 +2997,7 @@ function initCustomPlayer(video) {
   const player = video.closest('.player');
   if (!player || player.dataset.ptBound === '1') return;
   player.dataset.ptBound = '1';
+  initAdBreaks(video, player);
 
   const playBtn = player.querySelector('[data-pt-action="toggle"].play-pause');
   const bigPlay = player.querySelector('.pt-big-play');
