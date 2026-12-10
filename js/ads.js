@@ -62,15 +62,17 @@ export function adSources() {
   return getAdConfig().sources.filter(Boolean);
 }
 
-/* Split "path|https://site" into { src, link }. link is '' when absent. */
+/* Split "path|https://site" into { src, link }. link is '' when absent.
+   Very defensive: any malformed entry still yields a usable src. */
 export function parseAdSource(entry) {
-  const raw = String(entry || '');
+  const raw = String(entry || '').trim();
+  if (!raw) return { src: '', link: '' };
   const idx = raw.indexOf('|');
-  if (idx === -1) return { src: raw.trim(), link: '' };
+  if (idx === -1) return { src: raw, link: '' };
   const src = raw.slice(0, idx).trim();
-  let link = raw.slice(idx + 1).trim();
+  let link = raw.slice(idx + 1).trim().split('|')[0] || '';
   if (link && !/^https?:\/\//i.test(link)) link = 'https://' + link;
-  return { src, link: /^https?:\/\/.+/i.test(link) ? link : '' };
+  return { src, link: /^https?:\/\/.+\..+/i.test(link) ? link : '' };
 }
 
 /* ============================================================
@@ -114,7 +116,11 @@ export function viewAdminAds(ctx) {
 
     <section class="admin-section">
       <h2>Ad videos</h2>
-      <p class="admin-meta">One entry per row: <code>ads/file.mp4</code> or <code>ads/file.mp4|https://advertiser-site.com</code>. The part after <code>|</code> (optional) makes a clickable box on the ad that opens that site in a new tab. One entry is picked at random for each break.</p>
+      <p class="admin-meta">Add a direct HTTP(S) video URL to make it available at the next ad break, or enter <code>ads/file.mp4</code> in a row below. Add <code>|https://advertiser-site.com</code> after a video path to show a clickable advertiser link. One entry is picked at random for each break.</p>
+      <div class="ad-src-row">
+        <input type="url" data-ad-url placeholder="https://example.com/ad.mp4" maxlength="1000" aria-label="Ad video URL">
+        <button class="btn-secondary" data-ad-url-add type="button">Add URL</button>
+      </div>
       <div id="adSrcList">${srcRows}</div>
       <button class="btn-secondary" data-ad-src-add type="button">+ Add ad video</button>
     </section>
@@ -157,6 +163,29 @@ export function bindAdminAds(root, saveHook) {
   root.addEventListener('click', (e) => {
     const btn = e.target.closest('button');
     if (!btn) return;
+
+    if (btn.hasAttribute('data-ad-url-add')) {
+      const input = root.querySelector('[data-ad-url]');
+      const value = input?.value.trim() || '';
+      let url;
+      try { url = new URL(value); } catch (_) { }
+      if (!url || !['http:', 'https:'].includes(url.protocol)) {
+        status('Enter a valid HTTP(S) video URL.', false);
+        input?.focus();
+        return;
+      }
+      const cfg = { ...getAdConfig(), sources: [...getAdConfig().sources, url.href] };
+      saveAdConfig(cfg);
+      const list = root.querySelector('#adSrcList');
+      const row = document.createElement('div');
+      row.className = 'ad-src-row';
+      row.innerHTML = `<input type="text" data-ad-src value="${escAd(url.href)}" placeholder="https://example.com/ad.mp4" maxlength="1000"><button class="btn-secondary" data-ad-src-remove="new" type="button" title="Remove">✕</button>`;
+      list.appendChild(row);
+      if (input) input.value = '';
+      if (typeof saveHook === 'function') saveHook(cfg);
+      status('URL added and ready for the next ad break.');
+      return;
+    }
 
     if (btn.hasAttribute('data-ad-src-add')) {
       const list = root.querySelector('#adSrcList');

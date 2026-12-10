@@ -7,7 +7,7 @@
      - Admin panel: reports, suspended channels, videos, users
    ============================================================ */
 import { esc, fmt, timeAgo, avatarHTML, thumbHTML, initial } from './helpers.js';
-import { viewAdminAds } from './ads.js?v=1';
+import { viewAdminAds } from './ads.js?v=2';
 
 /* ============================================================
    ADMINS

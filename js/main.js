@@ -31,7 +31,7 @@ import { viewGame, initGame } from './game.js?v=2';
 import { initSupport } from './ai.js?v=102';
 import './apps.js?v=104';
 import { viewEmbed, initEmbed, hasEmbed } from './embeds.js?v=1';
-import { getAdConfig, adSources, bindAdminAds, parseAdSource } from './ads.js?v=1';
+import { getAdConfig, adSources, bindAdminAds, parseAdSource } from './ads.js?v=2';
 import {
   FIREBASE_PRIMARY,
   FIREBASE_BACKUP,
@@ -2021,6 +2021,8 @@ function startAdBreak(video, player, schedule) {
   const entry = pickAd();
   if (!entry || activeAd) { if (schedule) schedule(); return; }
   const { src, link } = parseAdSource(entry);
+  /* A malformed entry (empty path) must never kill playback — just skip it. */
+  if (!src) { if (schedule) schedule(); return; }
 
   const badge = esc(cfg.badgeText || 'AD');
   const skipBtn = cfg.skippable ? `<button class="pt-ad-skip" type="button">Skip ad ✕</button>` : '';
@@ -2052,7 +2054,12 @@ function startAdBreak(video, player, schedule) {
   };
   activeAd.finished = false;
   ad.addEventListener('ended', done);
-  ad.addEventListener('error', done);
+  ad.addEventListener('error', () => {
+    /* A broken ad file shouldn't flash-and-skip; fall back to the
+       failsafe countdown so the break still lasts a sensible time. */
+    console.warn('[ads] ad video failed to load:', ad.currentSrc || src);
+    setTimeout(done, Math.min(10000, Math.max(5, cfg.failsafeSeconds || 45) * 1000) / 10);
+  }, { once: true });
   if (skip) skip.addEventListener('click', (e) => { e.preventDefault(); done(); });
 
   /* Failsafe: never trap the viewer longer than the configured max. */
