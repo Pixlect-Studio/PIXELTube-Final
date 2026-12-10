@@ -7,6 +7,7 @@
      - Admin panel: reports, suspended channels, videos, users
    ============================================================ */
 import { esc, fmt, timeAgo, avatarHTML, thumbHTML, initial } from './helpers.js';
+import { viewAdminAds } from './ads.js?v=1';
 
 /* ============================================================
    ADMINS
@@ -418,6 +419,7 @@ export function viewAdmin(ctx, sub, detail = '') {
     case 'review':    return viewAdminReview(ctx);
     case 'appeals':   return viewAdminAppeals(ctx);
     case 'audit':     return viewAdminAudit(ctx);
+    case 'ads':       return viewAdminAds(ctx);
     default:          return viewAdminReports(ctx);
   }
 }
@@ -438,6 +440,7 @@ function adminWrap(ctx, active, contentHTML) {
     { id: 'qvids',     label: 'QVids', href: '#/admin/qvids', count: reviewCount },
     { id: 'appeals',   label: 'Appeals', href: '#/admin/appeals', count: appealCount },
     { id: 'admins',    label: 'Admins',  href: '#/admin/admins' },
+    { id: 'ads',       label: 'Ad Manager', href: '#/admin/ads' },
     { id: 'audit',     label: 'Audit log', href: '#/admin/audit' }
   ];
 

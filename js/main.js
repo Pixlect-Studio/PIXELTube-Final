@@ -31,6 +31,7 @@ import { viewGame, initGame } from './game.js?v=2';
 import { initSupport } from './ai.js?v=102';
 import './apps.js?v=104';
 import { viewEmbed, initEmbed, hasEmbed } from './embeds.js?v=1';
+import { getAdConfig, adSources, bindAdminAds } from './ads.js?v=1';
 import {
   FIREBASE_PRIMARY,
   FIREBASE_BACKUP,
@@ -1526,7 +1527,7 @@ function render(force = false) {
   else if (page === 'channel')   view.innerHTML = viewChannel(CTX, arg);
   else if (page === 'playlists') view.innerHTML = viewPlaylists(CTX);
   else if (page === 'playlist')  view.innerHTML = viewPlaylist(CTX);
-  else if (page === 'admin')     view.innerHTML = viewAdmin(CTX, arg || 'dashboard', state.route[2] || '');
+  else if (page === 'admin')     { view.innerHTML = viewAdmin(CTX, arg || 'dashboard', state.route[2] || ''); if ((arg || 'dashboard') === 'ads') bindAdminAds(view, () => render(true)); }
   else if (page === 'inbox')     view.innerHTML = viewModerationInbox(CTX);
   else if (page === 'database')  view.innerHTML = viewDatabase(CTX);
   else if (page === 'studio')    {
@@ -1950,35 +1951,39 @@ function setupCommentForm(ctx, vid) {
 
 /* ============================================================
    AD BREAKS — mid-roll ads played from the local ads/ folder.
-   Every ad/*.mp4 is pooled automatically. An ad break fires at
-   a random point in playback (roughly every 90–180 seconds) for
-   both Longs (watch page) and Minis, and pauses the real video
-   while the ad plays. Ads always start muted so autoplay is
-   guaranteed; the viewer's original mute state is restored after.
+   All behaviour (enabled, sources, timing, badge, skip button)
+   comes from js/ads.js getAdConfig(), editable in the admin
+   panel's Ad Manager tab. An ad break fires at a random point
+   in playback for both Longs (watch page) and Minis, and pauses
+   the real video while the ad plays. Ads always start muted so
+   autoplay is guaranteed; the viewer's original mute state is
+   restored after.
    ============================================================ */
-const AD_SOURCES = [
-  'ads/bloxz_ad.mp4'
-];
-const AD_BREAK_MIN_GAP = 90;   /* seconds between ad breaks (min) */
-const AD_BREAK_MAX_GAP = 180;  /* seconds between ad breaks (max) */
-
-let adPool = null;
-let adAudioCache = {};
-
-function adBreakFiles() {
-  if (adPool) return adPool;
-  adPool = AD_SOURCES.filter(s => !!s);
-  return adPool;
-}
+const AD_DEFAULT_TIMING = { firstMin: 8, firstMax: 15, gapMin: 20, gapMax: 45 };
 
 function pickAd() {
-  const files = adBreakFiles();
+  const cfg = getAdConfig();
+  if (!cfg.enabled) return null;
+  const files = adSources();
   if (!files.length) return null;
   return files[Math.floor(Math.random() * files.length)];
 }
 
-function nextAdBreakDelay() {
-  return AD_BREAK_MIN_GAP + Math.random() * (AD_BREAK_MAX_GAP - AD_BREAK_MIN_GAP);
+function nextAdBreakAt(prevTarget, dur) {
+  /* Returns the playback second the next ad should fire at. The first
+     break lands inside [firstMin, firstMax] so viewers actually see it;
+     later ones drift in at random gaps. If the video is shorter than
+     the target, the ad fires at a random point in the middle instead. */
+  const cfg = getAdConfig();
+  const t = { ...AD_DEFAULT_TIMING,
+    firstMin: cfg.firstMin, firstMax: cfg.firstMax,
+    gapMin: cfg.gapMin, gapMax: cfg.gapMax };
+  const rand = (min, max) => min + Math.random() * (max - min);
+  let target = prevTarget == null
+    ? rand(t.firstMin, t.firstMax)
+    : prevTarget + rand(t.gapMin, t.gapMax);
+  if (dur && target > dur - 2) target = dur * (0.4 + Math.random() * 0.4);
+  return target;
 }
 
 let activeAd = null;
@@ -1987,37 +1992,43 @@ function initAdBreaks(video, player) {
   if (player.dataset.adWired === '1') return;
   player.dataset.adWired = '1';
 
-  let timer = null;
-  let scheduled = false;
+  let nextAt = null; /* playback second for the next break */
 
-  const clearTimer = () => { if (timer) { clearTimeout(timer); timer = null; } };
-
-  const schedule = () => {
-    clearTimer();
-    if (scheduled) return;
-    scheduled = true;
-    timer = setTimeout(() => {
-      scheduled = false;
-      if (!video.paused && video.duration && isFinite(video.duration)) startAdBreak(video, player, schedule);
-    }, nextAdBreakDelay() * 1000);
+  const onTimeUpdate = () => {
+    if (activeAd) return;
+    if (!getAdConfig().enabled) return;
+    if (nextAt == null) {
+      if (video.paused) return;
+      const dur = video.duration && isFinite(video.duration) ? video.duration : 0;
+      nextAt = nextAdBreakAt(null, dur);
+    }
+    if (video.currentTime >= nextAt) {
+      const dur = video.duration && isFinite(video.duration) ? video.duration : 0;
+      const skipLoop = () => { nextAt = nextAdBreakAt(nextAt, dur); };
+      /* Near the end: move the target inside this video instead. */
+      if (dur && nextAt > dur - 2) { nextAt = dur * (0.4 + Math.random() * 0.4); return; }
+      startAdBreak(video, player, skipLoop);
+    }
   };
 
-  video.addEventListener('play', () => { if (!activeAd && !scheduled) schedule(); });
-  video.addEventListener('pause', clearTimer);
-  video.addEventListener('ended', clearTimer);
+  video.addEventListener('timeupdate', onTimeUpdate);
   video.addEventListener('seeking', () => { if (activeAd) endAdBreak(video, player); });
 }
 
 function startAdBreak(video, player, schedule) {
+  const cfg = getAdConfig();
+  if (!cfg.enabled) { if (schedule) schedule(); return; }
   const src = pickAd();
   if (!src || activeAd) { if (schedule) schedule(); return; }
 
+  const badge = esc(cfg.badgeText || 'AD');
+  const skipBtn = cfg.skippable ? `<button class="pt-ad-skip" type="button">Skip ad ✕</button>` : '';
   const box = document.createElement('div');
   box.className = 'pt-ad-break';
   box.innerHTML = `
     <video class="pt-ad-video" src="${esc(src)}" autoplay playsinline muted></video>
-    <div class="pt-ad-tag">AD</div>
-    <button class="pt-ad-skip" type="button">Skip ad ✕</button>
+    <div class="pt-ad-tag">${badge}</div>
+    ${skipBtn}
     <div class="pt-ad-count">Ad playing…</div>`;
   player.appendChild(box);
 
@@ -2033,12 +2044,13 @@ function startAdBreak(video, player, schedule) {
     if (activeAd && activeAd.box === box) endAdBreak(video, player);
     if (schedule) schedule();
   };
+  activeAd.finished = false;
   ad.addEventListener('ended', done);
   ad.addEventListener('error', done);
-  skip.addEventListener('click', (e) => { e.preventDefault(); done(); });
+  if (skip) skip.addEventListener('click', (e) => { e.preventDefault(); done(); });
 
-  /* Failsafe: never trap the viewer for more than 45 seconds. */
-  setTimeout(done, 45000);
+  /* Failsafe: never trap the viewer longer than the configured max. */
+  setTimeout(done, Math.max(5, cfg.failsafeSeconds || 45) * 1000);
 }
 
 function endAdBreak(video, player) {
