@@ -4,13 +4,23 @@
      without a network
    - keeps the offline video download range handler
 */
-const CACHE_NAME = 'pixeltube-app-js-v29';
-const SHELL_CACHE = 'pixeltube-shell-v29';
+const CACHE_NAME = 'pixeltube-app-js-v30';
+const SHELL_CACHE = 'pixeltube-shell-v30';
+
+/* Config scripts must never be served from the cache without revalidating.
+   firebase-configs.js used to be stored cache-first, so a rotated Firebase
+   key or API base kept the old values until the user hard-refreshed. These
+   are fetched network-first and only fall back to cache when offline. */
+const LIVE_SCRIPTS = new Set([
+  '/js/firebase-configs.js',
+  '/js/env.js'
+]);
 
 const APP_SCRIPTS = [
-  './js/main.js?v=107',
+  './js/main.js?v=109',
   './js/helpers.js',
   './js/storage.js?v=106',
+  './js/firebase-configs.js',
   './js/env.js',
   './js/boot.js?v=105',
   './js/boot-cinema.js?v=101',
@@ -23,13 +33,14 @@ const APP_SCRIPTS = [
   './js/settings.js?v=103',
   './js/game.js?v=2',
   './js/apps.js?v=104',
+  './js/embeds.js?v=1',
   './js/ai.js?v=102'
 ];
 
 const SHELL_ASSETS = [
   './',
   './index.html',
-  './styles/styles.css?v=111',
+  './styles/styles.css?v=113',
   './logo.png',
   './manifest.webmanifest',
   './icons/icon-192.png',
@@ -51,6 +62,11 @@ self.addEventListener('install', event => {
     ]);
     await self.skipWaiting();
   })());
+});
+
+/* The page asks a waiting worker to take over immediately (auto-update). */
+self.addEventListener('message', event => {
+  if (event.data === 'SKIP_WAITING') self.skipWaiting();
 });
 
 self.addEventListener('activate', event => {
@@ -123,7 +139,23 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  /* --- app JS: cache-first --- */
+  /* --- config scripts: network-first so edits apply on the next load --- */
+  if (LIVE_SCRIPTS.has(requestUrl.pathname)) {
+    event.respondWith(caches.open(CACHE_NAME).then(async cache => {
+      try {
+        const response = await fetch(event.request, { cache: 'no-store' });
+        if (response && response.ok) await cache.put(event.request, response.clone()).catch(() => {});
+        return response;
+      } catch (error) {
+        const cached = await cache.match(event.request, { ignoreSearch: true });
+        if (cached) return cached;
+        throw error;
+      }
+    }));
+    return;
+  }
+
+  /* --- app JS: cache-first (URLs carry a ?v= build stamp) --- */
   if (requestUrl.pathname.startsWith('/js/') && requestUrl.pathname.endsWith('.js')) {
     event.respondWith(caches.open(CACHE_NAME).then(async cache => {
       const cached = await cache.match(event.request);
@@ -135,12 +167,14 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  /* --- navigations: network-first, fall back to the cached shell --- */
+  /* --- navigations: network-first, fall back to the cached shell ---
+     no-store: the HTML must never come from the browser HTTP cache, otherwise
+     a deploy (new ?v= stamps) is invisible until a hard refresh. */
   if (event.request.mode === 'navigate') {
     event.respondWith((async () => {
       const cache = await caches.open(SHELL_CACHE);
       try {
-        const response = await fetch(event.request);
+        const response = await fetch(event.request, { cache: 'no-store' });
         if (response.ok) await cache.put(event.request, response.clone());
         return response;
       } catch (error) {

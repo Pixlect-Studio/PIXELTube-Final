@@ -414,7 +414,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 /* ============================================================
    MINIS
    ============================================================ */
-.mini{height:calc(100vh - 56px);scroll-snap-align:start;display:grid;place-items:center}
+.mini{height:calc(100vh - 56px);height:100%;scroll-snap-align:start;display:grid;place-items:center}
+/* The inner box is sized in JS from the clip's aspect ratio (main.js →
+   fitMiniBox); these are the defaults before metadata arrives. */
 .mini-inner{position:relative;width:min(432px,100%);height:100%;background:#000;overflow:hidden}
 @media(min-width:900px){.mini{padding:16px 0}.mini-inner{height:100%;border-radius:20px;border:1px solid var(--line)}}
 .mini video{width:100%;height:100%;object-fit:cover;background:#000;display:block}
@@ -471,6 +473,54 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
   text-decoration:none;
 }
 .mini .mini-close:hover{background:rgba(0,0,0,.65)}
+
+/* ============================================================
+   EMBEDDED PAGES (Community Chat, Arcade)
+   Full-bleed iframe that fills the content area.
+   ============================================================ */
+.embed-page{
+  display:flex;flex-direction:column;
+  height:100%;min-height:460px;
+}
+.embed-head{
+  flex:none;display:flex;align-items:center;gap:13px;flex-wrap:wrap;
+  padding:12px 18px;border-bottom:1px solid var(--line);background:var(--surface);
+}
+.embed-ico{
+  width:40px;height:40px;flex:none;border-radius:12px;display:grid;place-items:center;
+  font-size:20px;background:var(--surface2);border:1px solid var(--line);
+}
+.embed-titles{flex:1;min-width:150px}
+.embed-titles h1{font-size:17px;font-weight:800;letter-spacing:-.3px;line-height:1.2}
+.embed-titles p{font-size:12.5px;color:var(--muted);margin-top:2px}
+.embed-tools{display:flex;align-items:center;gap:8px;margin-left:auto}
+.embed-btn{
+  display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 14px;
+  border-radius:10px;border:1px solid var(--line);background:var(--surface2);
+  color:var(--text);font-size:12.5px;font-weight:700;transition:background .15s,border-color .15s;
+  white-space:nowrap;
+}
+.embed-btn:hover{background:var(--line)}
+.embed-btn-primary{background:var(--accent);border-color:transparent;color:#fff}
+.embed-btn-primary:hover{background:var(--accent2)}
+.embed-stage{position:relative;flex:1;min-height:0;background:#05070d}
+.embed-frame{
+  position:absolute;inset:0;width:100%;height:100%;border:0;display:block;
+  background:#05070d;color-scheme:normal;
+}
+.embed-note{
+  flex:none;padding:8px 18px;border-top:1px solid var(--line);
+  font-size:11.5px;color:var(--muted);background:var(--surface);
+}
+.embed-note b{color:var(--text);font-weight:700}
+@media(max-width:640px){
+  .embed-head{padding:10px 12px;gap:10px}
+  .embed-ico{width:34px;height:34px;font-size:17px;border-radius:10px}
+  .embed-titles h1{font-size:15px}
+  .embed-titles p{display:none}
+  .embed-btn{height:32px;padding:0 10px;font-size:11.5px}
+  .embed-note{padding:7px 12px;font-size:10.5px}
+}
 
 /* ============================================================
    CHANNEL PAGE

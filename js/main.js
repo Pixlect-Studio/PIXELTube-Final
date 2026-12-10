@@ -30,6 +30,7 @@ import { viewPrivacy, viewTerms, viewGuidelines } from './legal.js';
 import { viewGame, initGame } from './game.js?v=2';
 import { initSupport } from './ai.js?v=102';
 import './apps.js?v=104';
+import { viewEmbed, initEmbed, hasEmbed } from './embeds.js?v=1';
 import {
   FIREBASE_PRIMARY,
   FIREBASE_BACKUP,
@@ -1408,6 +1409,8 @@ const ICONS = {
   like: '<svg viewBox="0 0 24 24"><path d="M2 20h3V9H2zm19.8-9.4c0-.9-.7-1.6-1.6-1.6h-5l.8-3.9.03-.3c0-.3-.1-.6-.3-.8L14.9 3 9.4 8.6c-.3.2-.4.6-.4.9V18c0 .9.7 1.6 1.6 1.6h7.2c.7 0 1.2-.4 1.4-1l2.4-5.7c.1-.2.1-.4.1-.6z"/></svg>',
   create: '<svg viewBox="0 0 24 24"><path d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11z"/></svg>',
   game: '<svg viewBox="0 0 24 24"><path d="M7 7h10a5 5 0 0 1 4.9 6l-.9 3.6A2.6 2.6 0 0 1 16 18l-1.6-2H9.6L8 18a2.6 2.6 0 0 1-5-1.4L2.1 13A5 5 0 0 1 7 7zm1 3v2H6v2h2v2h2v-2h2v-2H8v-2H8zm7.5.5a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5zm2.5 2.5a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5z"/></svg>',
+  chat: '<svg viewBox="0 0 24 24"><path d="M4 3h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4v-4H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm3 5v2h10V8H7zm0 4v2h7v-2H7z"/></svg>',
+  arcade: '<svg viewBox="0 0 24 24"><path d="M6 8h12a5 5 0 0 1 4.8 3.6l1 3.6A3 3 0 0 1 19 19l-2.4-2.3H7.4L5 19a3 3 0 0 1-5.8-3.8l1-3.6A5 5 0 0 1 6 8zm1 3v2H5v2h2v2h2v-2h2v-2H7v-2H7zm9.5.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm3 3a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5z"/></svg>',
   download: '<svg viewBox="0 0 24 24"><path d="M12 3a1 1 0 0 1 1 1v8.6l3.3-3.3 1.4 1.4-5.7 5.7-5.7-5.7 1.4-1.4L11 12.6V4a1 1 0 0 1 1-1zM4 19h16v2H4z"/></svg>'
 };
 
@@ -1447,6 +1450,10 @@ function renderSidebar() {
     ${isAdmin() ? `<a class="nav ${page === 'database' ? 'active' : ''}" href="#/database">🗄️ Database</a>` : ''}
     <button class="nav nav-download" type="button" data-download-app">${ICONS.download} Download app</button>
 
+    <h4>Community</h4>
+    <a class="nav ${page === 'chat' ? 'active' : ''}" href="#/chat">${ICONS.chat} Community Chat</a>
+    <a class="nav ${page === 'arcade' ? 'active' : ''}" href="#/arcade">${ICONS.arcade} Arcade</a>
+
     <h4>More Apps</h4>
     <a class="nav" href="https://www.flickhub.lovable.app" target="_blank" rel="noopener noreferrer">🎬 FlickHub</a>
     <a class="nav" href="https://www.point-tube.lovable.app" target="_blank" rel="noopener noreferrer">📹 Point Tube</a>
@@ -1483,9 +1490,11 @@ let renderedKey = null;
 
 function render(force = false) {
   const key = state.route.join('/');
+  /* Embeds are stateful too: re-rendering them would reload the iframe on
+     every database update. */
   const isStateful = !force && key === renderedKey &&
     (state.route[0] === 'watch' || state.route[0] === 'minis' || state.route[0] === 'mini' ||
-     state.route[0] === 'game');
+     state.route[0] === 'game' || hasEmbed(state.route[0]));
   if (isStateful) { syncDynamic(); return; }
   renderedKey = key;
 
@@ -1531,6 +1540,7 @@ function render(force = false) {
     if (navigator.onLine) view.innerHTML = emptyState('📶', 'Game is offline only', 'PIXEL Runner appears only when you have no Wi-Fi/internet. Turn off connection to play.', `<a class="btn-ghost" href="#/">Back to Feed</a>`);
     else { view.innerHTML = viewGame(); initGame(view); }
   }
+  else if (hasEmbed(page)) { view.innerHTML = viewEmbed(page); initEmbed(view); }
   else                           view.innerHTML = viewFeed(CTX);
 
   syncDynamic();
@@ -2053,8 +2063,56 @@ function miniSectionHTML(v, ctx, viewerMode) {
   const canDelete = isMine || isAdmin();
   const canReport = PIXLECT.user && !isMine;
 
-  return `<section class="mini" data-mini="${esc(v.id)}" ${viewerMode ? `id="mini-${esc(v.id)}"` : ''}><div class="mini-inner">${v.srcBackend === 'youtube' ? youtubeEmbedHTML(v.youtubeId, v.title) : `<video data-vid="${esc(v.id)}" loop playsinline preload="metadata" referrerpolicy="origin" poster="${esc(v.thumb || '')}"></video>`}<div class="shade"></div><button class="mute-btn" data-action="mute" type="button" aria-label="Turn video sound off" title="Turn video sound off">🔊</button>${viewerMode ? `<a class="mini-close" href="#/minis" title="Back to Minis">✕</a>` : ''}<div class="rail"><button class="rail-btn" data-action="like" data-video="${esc(v.id)}" data-dyn="like" type="button"><span class="circ"><svg viewBox="0 0 24 24"><path d="M2 20h3V9H2zm19.8-9.4c0-.9-.7-1.6-1.6-1.6h-5l.8-3.9.03-.3c0-.3-.1-.6-.3-.8L14.9 3 9.4 8.6c-.3.2-.4.6-.4.9V18c0 .9.7 1.6 1.6 1.6h7.2c.7 0 1.2-.4 1.4-1l2.4-5.7c.1-.2.1-.4.1-.6z"/></svg></span><span class="lbl">${fmt(v.likes)}</span></button><button class="rail-btn" data-action="sub" data-channel="${esc(c.id)}" data-dyn="sub" type="button"><span class="circ"><svg viewBox="0 0 24 24"><path d="M12 12a5 5 0 1 0-5-5 5 5 0 0 0 5 5zm0 2c-4 0-8 2-8 4.5V21h16v-2.5C20 16 16 14 12 14z"/></svg></span></button><details class="mini-more"><summary class="rail-btn" aria-label="More video actions"><span class="circ more-circ">⋯</span><span class="lbl">More</span></summary><div class="mini-more-menu"><button class="mini-more-item" data-action="dislike" data-video="${esc(v.id)}" data-dyn="dislike" type="button"><svg viewBox="0 0 24 24"><path d="M2 4h3v11H2zm19.8 9.4c0 .9-.7 1.6-1.6 1.6h-5l.8 3.9.03.3c0 .3-.1.6-.3.8L14.9 21l-5.5-5.6c-.3-.2-.4-.6-.4-.9V6c0-.9.7-1.6 1.6-1.6h7.2c.7 0 1.2.4 1.4 1l2.4 5.7c.1.2.1.4.1.6z"/></svg><span>Dislike <span class="lbl">${fmt(v.dislikes)}</span></span></button><button class="mini-more-item" data-action="share" data-video="${esc(v.id)}" type="button"><svg viewBox="0 0 24 24"><path d="M14 9V5l7 7-7 7v-4.1C9.5 12.9 5.6 14.4 3 18c.5-4.5 2.9-8 11-9z"/></svg><span>Share</span></button><button class="mini-more-item" data-action="${isOfflineDownloaded(v.id) ? 'offline-remove' : 'offline-save'}" data-video="${esc(v.id)}" type="button"><span class="more-download-icon">↓</span><span>${isOfflineDownloaded(v.id) ? 'Remove download' : 'Download offline'}</span></button>${canReport ? `<button class="mini-more-item" data-action="report-video" data-video="${esc(v.id)}" type="button"><svg viewBox="0 0 24 24"><path d="M12 2L1 21h22zM13 18h-2v-2h2zm0-4h-2V9h2z"/></svg><span>Report</span></button>` : ''}${canDelete ? `<button class="mini-more-item" data-action="del-video" data-video="${esc(v.id)}" type="button"><svg viewBox="0 0 24 24"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6zM19 4h-3.5l-1-1h-5l-1 1H5v2h14z"/></svg><span>Delete</span></button>` : ''}</div></details></div><div class="bottom"><div class="ch">${avatarHTML(c, 'sm')}<a class="nm" href="#/channel/${esc(c.id)}">${esc(c.name)}</a></div><h3>${esc(v.title)}</h3><div class="views" data-dyn="views" data-video="${esc(v.id)}">${fmt(v.views)} views</div></div></div></section>`;
+  return `<section class="mini" data-mini="${esc(v.id)}" ${viewerMode ? `id="mini-${esc(v.id)}"` : ''}><div class="mini-inner" data-mini-box>${v.srcBackend === 'youtube' ? youtubeEmbedHTML(v.youtubeId, v.title) : `<video data-vid="${esc(v.id)}" loop playsinline preload="metadata" referrerpolicy="origin" poster="${esc(v.thumb || '')}"></video>`}<div class="shade"></div><button class="mute-btn" data-action="mute" type="button" aria-label="Turn video sound off" title="Turn video sound off">🔊</button>${viewerMode ? `<a class="mini-close" href="#/minis" title="Back to Minis">✕</a>` : ''}<div class="rail"><button class="rail-btn" data-action="like" data-video="${esc(v.id)}" data-dyn="like" type="button"><span class="circ"><svg viewBox="0 0 24 24"><path d="M2 20h3V9H2zm19.8-9.4c0-.9-.7-1.6-1.6-1.6h-5l.8-3.9.03-.3c0-.3-.1-.6-.3-.8L14.9 3 9.4 8.6c-.3.2-.4.6-.4.9V18c0 .9.7 1.6 1.6 1.6h7.2c.7 0 1.2-.4 1.4-1l2.4-5.7c.1-.2.1-.4.1-.6z"/></svg></span><span class="lbl">${fmt(v.likes)}</span></button><button class="rail-btn" data-action="sub" data-channel="${esc(c.id)}" data-dyn="sub" type="button"><span class="circ"><svg viewBox="0 0 24 24"><path d="M12 12a5 5 0 1 0-5-5 5 5 0 0 0 5 5zm0 2c-4 0-8 2-8 4.5V21h16v-2.5C20 16 16 14 12 14z"/></svg></span></button><details class="mini-more"><summary class="rail-btn" aria-label="More video actions"><span class="circ more-circ">⋯</span><span class="lbl">More</span></summary><div class="mini-more-menu"><button class="mini-more-item" data-action="dislike" data-video="${esc(v.id)}" data-dyn="dislike" type="button"><svg viewBox="0 0 24 24"><path d="M2 4h3v11H2zm19.8 9.4c0 .9-.7 1.6-1.6 1.6h-5l.8 3.9.03.3c0 .3-.1.6-.3.8L14.9 21l-5.5-5.6c-.3-.2-.4-.6-.4-.9V6c0-.9.7-1.6 1.6-1.6h7.2c.7 0 1.2.4 1.4 1l2.4 5.7c.1.2.1.4.1.6z"/></svg><span>Dislike <span class="lbl">${fmt(v.dislikes)}</span></span></button><button class="mini-more-item" data-action="share" data-video="${esc(v.id)}" type="button"><svg viewBox="0 0 24 24"><path d="M14 9V5l7 7-7 7v-4.1C9.5 12.9 5.6 14.4 3 18c.5-4.5 2.9-8 11-9z"/></svg><span>Share</span></button><button class="mini-more-item" data-action="${isOfflineDownloaded(v.id) ? 'offline-remove' : 'offline-save'}" data-video="${esc(v.id)}" type="button"><span class="more-download-icon">↓</span><span>${isOfflineDownloaded(v.id) ? 'Remove download' : 'Download offline'}</span></button>${canReport ? `<button class="mini-more-item" data-action="report-video" data-video="${esc(v.id)}" type="button"><svg viewBox="0 0 24 24"><path d="M12 2L1 21h22zM13 18h-2v-2h2zm0-4h-2V9h2z"/></svg><span>Report</span></button>` : ''}${canDelete ? `<button class="mini-more-item" data-action="del-video" data-video="${esc(v.id)}" type="button"><svg viewBox="0 0 24 24"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6zM19 4h-3.5l-1-1h-5l-1 1H5v2h14z"/></svg><span>Delete</span></button>` : ''}</div></details></div><div class="bottom"><div class="ch">${avatarHTML(c, 'sm')}<a class="nm" href="#/channel/${esc(c.id)}">${esc(c.name)}</a></div><h3>${esc(v.title)}</h3><div class="views" data-dyn="views" data-video="${esc(v.id)}">${fmt(v.views)} views</div></div></div></section>`;
 }
+
+/* ============================================================
+   MINI SIZING — the player box follows the clip's real aspect ratio
+   Vertical (9:16-ish) clips keep the phone-width column; landscape
+   clips get a wider box instead of being cropped to a portrait strip.
+   ============================================================ */
+const MINI_MAX_W_PORTRAIT = 432;
+const MINI_MAX_W_LANDSCAPE = 960;
+
+function fitMiniBox(box) {
+  if (!box || !box.isConnected) return;
+  const video = box.querySelector('video');
+  if (!video || !video.videoWidth || !video.videoHeight) return;
+  const section = box.closest('.mini');
+  if (!section) return;
+
+  const ar = video.videoWidth / video.videoHeight;
+  const portrait = ar <= 1;
+  /* Desktop Minis sections carry 16px padding top/bottom. */
+  const gutter = window.matchMedia('(min-width:900px)').matches ? 32 : 0;
+  const availW = section.clientWidth - (portrait ? 0 : 24);
+  /* The scroll container is what the viewer can actually see — a section can
+     be a few pixels taller than it, which used to clip the bottom of the box. */
+  const host = box.closest('.main') || section.parentElement;
+  const visibleH = host && host.clientHeight ? host.clientHeight : section.clientHeight;
+  const availH = Math.min(section.clientHeight, visibleH) - gutter;
+  if (availW < 80 || availH < 80) return;
+
+  let width = Math.min(availW, portrait ? MINI_MAX_W_PORTRAIT : MINI_MAX_W_LANDSCAPE);
+  let height = width / ar;
+  if (height > availH) { height = availH; width = height * ar; }
+  if (width < 80 || height < 80) return;
+
+  box.style.width = Math.round(width) + 'px';
+  box.style.height = Math.round(height) + 'px';
+  box.dataset.aspect = portrait ? 'portrait' : 'landscape';
+}
+
+function refitMinis() {
+  document.querySelectorAll('.mini-inner[data-mini-box]').forEach(fitMiniBox);
+}
+
+let miniFitTimer = null;
+window.addEventListener('resize', () => {
+  if (!document.querySelector('.mini-inner[data-mini-box]')) return;
+  clearTimeout(miniFitTimer);
+  miniFitTimer = setTimeout(refitMinis, 160);
+});
 
 let miniObserver = null;
 function setupMinis(ctx) {
@@ -2062,6 +2120,21 @@ function setupMinis(ctx) {
   if (miniObserver) miniObserver.disconnect();
   const vids = document.querySelectorAll('.mini video');
   if (!vids.length) return;
+
+  /* Size every box to its video, now and whenever metadata arrives. */
+  vids.forEach(v => {
+    const box = v.closest('.mini-inner[data-mini-box]');
+    if (!box) return;
+    if (box.dataset.fitWired !== '1') {
+      box.dataset.fitWired = '1';
+      const refit = () => fitMiniBox(box);
+      v.addEventListener('loadedmetadata', refit);
+      v.addEventListener('loadeddata', refit);
+      v.addEventListener('resize', refit);
+    }
+    fitMiniBox(box);
+  });
+
   miniObserver = new IntersectionObserver(entries => {
     entries.forEach(en => {
       const v = en.target;
@@ -2776,7 +2849,8 @@ window.addEventListener('hashchange', () => {
   clearOfflinePlaybackUrls();
   if (commentsUnsub) { commentsUnsub(); commentsUnsub = null; }
   state.route = parseRoute();
-  if (state.route[0] === 'arcade' || state.route[0] === 'ai') {
+  /* Legacy #/ai link → offline game. #/arcade is its own page now. */
+  if (state.route[0] === 'ai') {
     state.route = ['game'];
     history.replaceState(null, '', '#/game');
   }
@@ -2795,7 +2869,7 @@ if (document.body.dataset.page === 'admin') {
 }
 
 state.route = parseRoute();
-if (state.route[0] === 'arcade' || state.route[0] === 'ai') {
+if (state.route[0] === 'ai') {
   state.route = ['game'];
   history.replaceState(null, '', '#/game');
 }

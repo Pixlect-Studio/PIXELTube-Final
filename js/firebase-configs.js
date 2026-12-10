@@ -69,8 +69,19 @@ export const SUPABASE_PRIMARY = {
 export const RTDB_FALLBACK_ORDER = ['dataset02', 'dataset03'];
 
 
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { initializeApp, getApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getDatabase } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
-export const FIREBASE_DATASET02_DB = getDatabase(initializeApp(FIREBASE_DATASET02, 'dataset02'));
-export const FIREBASE_DATASET03_DB = getDatabase(initializeApp(FIREBASE_DATASET03, 'dataset03'));
+/* Eventual-consistency guard: if this module is evaluated twice (two import
+   URLs, a cached copy plus a fresh one), reuse the named app instead of
+   throwing app/duplicate-app and taking the whole page down. */
+function databaseFor(config, name) {
+  try {
+    return getDatabase(initializeApp(config, name));
+  } catch (error) {
+    return getDatabase(getApp(name));
+  }
+}
+
+export const FIREBASE_DATASET02_DB = databaseFor(FIREBASE_DATASET02, 'dataset02');
+export const FIREBASE_DATASET03_DB = databaseFor(FIREBASE_DATASET03, 'dataset03');

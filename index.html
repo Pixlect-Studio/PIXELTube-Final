@@ -28,14 +28,41 @@ try {
      window.PIXELTUBE_API_BASE = 'https://pixel-tube-final-backend.vercel.app'; -->
 <script>window.PIXELTUBE_API_BASE = '';</script>
 <script>
-if ('serviceWorker' in navigator && window.isSecureContext) {
-  navigator.serviceWorker.register('./service-worker.js')
-    .catch(error => console.warn('[PIXELTube] service worker registration failed:', error));
-}
+/* Service worker: register, check for a new build on every load, and reload
+   once when an updated worker takes control. Without this, a deploy (or a
+   firebase-configs.js change) stayed behind the old cached worker until the
+   user hard-refreshed. */
+(function () {
+  if (!('serviceWorker' in navigator) || !window.isSecureContext) return;
+  var hadController = !!navigator.serviceWorker.controller;
+  var reloading = false;
+
+  navigator.serviceWorker.addEventListener('controllerchange', function () {
+    /* No controller before → this is the first install; nothing to refresh. */
+    if (!hadController || reloading) return;
+    reloading = true;
+    location.reload();
+  });
+
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('./service-worker.js', { updateViaCache: 'none' })
+      .then(function (registration) {
+        registration.update().catch(function () {});
+        /* A worker already waiting means this page is one build behind:
+           ask it to activate; controllerchange then reloads us once. */
+        if (registration.waiting && hadController) {
+          registration.waiting.postMessage('SKIP_WAITING');
+        }
+      })
+      .catch(function (error) {
+        console.warn('[PIXELTube] service worker registration failed:', error);
+      });
+  });
+})();
 </script>
 <link rel="icon" type="image/png" href="./logo.png" />
 <!-- Bumped CSS version to force cache refresh -->
-<link rel="stylesheet" href="./styles/styles.css?v=111" />
+<link rel="stylesheet" href="./styles/styles.css?v=113" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Silkscreen:wght@400;700&family=Space+Grotesk:wght@500;700;800&display=swap" rel="stylesheet" />
@@ -356,7 +383,7 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
 
 <script src="https://cdn.jsdelivr.net/npm/tus-js-client@4.1.0/dist/tus.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
-<script type="module" src="./js/main.js?v=107"></script>
+<script type="module" src="./js/main.js?v=109"></script>
 <script src="./js/login.js?v=101" defer></script>
 <script>
 /* Last-resort screen when the module graph cannot load (offline first run
