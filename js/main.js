@@ -1665,8 +1665,10 @@ function viewFeed(ctx) {
 
 function viewLongs(ctx) {
   const { longsSorted, cardHTML, emptyState } = ctx;
-  const list = longsSorted();
-  if (!list.length) return emptyState('🎬', 'No Longs yet', 'Long-form videos will appear here.', '');
+  const all = longsSorted();
+  if (!all.length) return emptyState('🎬', 'No Longs yet', 'Long-form videos will appear here.', '');
+  /* Load only 10 so the page renders fast */
+  const list = all.slice(0, 10);
   return `<div class="page-head"><h1>Longs</h1><p>${list.length} long-form video${list.length === 1 ? '' : 's'}</p></div><div class="grid">${list.map(cardHTML).join('')}</div>`;
 }
 
@@ -1698,8 +1700,9 @@ function viewDownloads(ctx) {
 }
 
 function videoTypeSections(videos, cardHTML, shortCardHTML) {
-  const longs = videos.filter(v => v.kind !== 'mini');
-  const minis = videos.filter(v => v.kind === 'mini');
+  /* Load only 10 longs + 10 minis so sections stay fast */
+  const longs = videos.filter(v => v.kind !== 'mini').slice(0, 10);
+  const minis = videos.filter(v => v.kind === 'mini').slice(0, 10);
   return `${longs.length ? `<div class="page-head"><h2>Longs</h2><p>${longs.length} video${longs.length === 1 ? '' : 's'}</p></div><div class="grid">${longs.map(cardHTML).join('')}</div>` : ''}${minis.length ? `<section class="shorts-shelf"><div class="shelf-head"><div class="icon"><svg viewBox="0 0 24 24"><path d="M13 2L4.5 13 11 13l-1 9 8.5-11H12z"/></svg></div><h2>Minis</h2></div><div class="shorts-grid">${minis.map(shortCardHTML).join('')}</div></section>` : ''}`;
 }
 

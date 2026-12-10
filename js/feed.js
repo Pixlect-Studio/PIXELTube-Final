@@ -192,9 +192,9 @@ export function viewFeed(ctx) {
   }
 
   /* ---- Show the top matches ---- */
-  const topVideos = scored.slice(0, 40).map(x => x.v);
-  const longs = topVideos.filter(v => v.kind !== 'mini');
-  const minis = topVideos.filter(v => v.kind === 'mini');
+  /* Load only 10 longs + 10 minis so the feed renders fast */
+  const longs = scored.filter(x => x.v.kind !== 'mini').slice(0, 10).map(x => x.v);
+  const minis = scored.filter(x => x.v.kind === 'mini').slice(0, 10).map(x => x.v);
   const totalMatched = scored.length;
 
   const longsBlock = longs.length
@@ -208,7 +208,7 @@ export function viewFeed(ctx) {
         <h2>Minis for you</h2>
         <a href="#/minis" style="margin-left:auto;font-size:13px;color:var(--muted);font-weight:700">View all →</a>
       </div>
-      <div class="shorts-rail">${minis.slice(0, 12).map(shortCardHTML).join('')}</div>
+      <div class="shorts-rail">${minis.slice(0, 10).map(shortCardHTML).join('')}</div>
     </section>` : '';
 
   return `
