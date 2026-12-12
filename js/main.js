@@ -1984,9 +1984,8 @@ function setupCommentForm(ctx, vid) {
    comes from js/ads.js getAdConfig(), editable in the admin
    panel's Ad Manager tab. An ad break fires at a random point
    in playback for both Longs (watch page) and Minis, and pauses
-   the real video while the ad plays. Ads always start muted so
-   autoplay is guaranteed; the viewer's original mute state is
-   restored after.
+  the real video while the ad plays. Ad audio follows the viewer's
+  mute setting, with a manual sound fallback when autoplay is blocked.
    ============================================================ */
 const AD_DEFAULT_TIMING = { firstMin: 8, firstMax: 15, gapMin: 20, gapMax: 45 };
 
@@ -2050,7 +2049,10 @@ function startAdBreak(video, player, schedule) {
   if (!src) { if (schedule) schedule(); return; }
 
   const badge = esc(cfg.badgeText || 'AD');
+  const wasMuted = video.muted;
+  const playAdAudio = !wasMuted && video.volume > 0;
   const skipBtn = cfg.skippable ? `<button class="pt-ad-skip" type="button">Skip ad ✕</button>` : '';
+  const soundBtn = playAdAudio ? `<button class="pt-ad-sound" type="button" hidden>Enable sound</button>` : '';
   /* Top-left box: badge, and when the ad has a promo link, the whole
      box becomes an anchor that opens the advertiser's site in a tab. */
   const tagInner = link
@@ -2059,15 +2061,20 @@ function startAdBreak(video, player, schedule) {
   const box = document.createElement('div');
   box.className = 'pt-ad-break';
   box.innerHTML = `
-    <video class="pt-ad-video" src="${esc(src)}" autoplay playsinline muted></video>
+    <video class="pt-ad-video" src="${esc(src)}" autoplay playsinline ${playAdAudio ? '' : 'muted'}></video>
     ${tagInner}
+    ${soundBtn}
     ${skipBtn}
     <div class="pt-ad-count">Ad playing…</div>`;
+  document.querySelectorAll('video').forEach(otherVideo => {
+    if (otherVideo !== video) otherVideo.pause();
+  });
   player.appendChild(box);
 
   const ad = box.querySelector('video');
   const skip = box.querySelector('.pt-ad-skip');
-  const wasMuted = video.muted;
+  const sound = box.querySelector('.pt-ad-sound');
+  ad.volume = video.volume;
   video.pause();
   video.muted = true;
 
@@ -2079,6 +2086,16 @@ function startAdBreak(video, player, schedule) {
   };
   activeAd.finished = false;
   ad.addEventListener('ended', done);
+  if (sound) {
+    sound.addEventListener('click', () => {
+      ad.muted = false;
+      ad.play().then(() => { sound.hidden = true; }).catch(() => { ad.muted = true; });
+    });
+    ad.play().catch(() => {
+      ad.muted = true;
+      ad.play().then(() => { sound.hidden = false; }).catch(() => {});
+    });
+  }
   ad.addEventListener('error', () => {
     /* A broken ad file shouldn't flash-and-skip; fall back to the
        failsafe countdown so the break still lasts a sensible time. */
@@ -2295,6 +2312,7 @@ function setupMinis(ctx) {
     entries.forEach(en => {
       const v = en.target;
       if (!v.isConnected) return;
+      if (activeAd) { v.pause(); return; }
       if (en.isIntersecting && en.intersectionRatio > 0.6) {
         v.play().catch(() => {
           v.muted = true;

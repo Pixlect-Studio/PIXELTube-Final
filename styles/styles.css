@@ -1587,6 +1587,20 @@ body{
   cursor: pointer;
 }
 .pt-ad-skip:hover { background: rgba(255, 255, 255, .18); }
+.pt-ad-sound {
+  position: absolute;
+  right: 10px;
+  bottom: 36px;
+  background: rgba(0, 0, 0, .72);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, .3);
+  border-radius: 8px;
+  padding: 7px 12px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.pt-ad-sound[hidden] { display: none; }
 .pt-ad-count {
   position: absolute;
   bottom: 10px;
