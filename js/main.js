@@ -1521,10 +1521,11 @@ function render(force = false) {
   const key = state.route.join('/');
   const sameRoute = key === renderedKey;
   /* Embeds are stateful too: re-rendering them would reload the iframe on
-     every database update. */
+     every database update. The upload form holds the picked file and typed
+     fields, so a database update must not rebuild it either. */
   const isStateful = !force && key === renderedKey &&
     (state.route[0] === 'watch' || state.route[0] === 'minis' || state.route[0] === 'mini' ||
-     state.route[0] === 'game' || hasEmbed(state.route[0]));
+     state.route[0] === 'game' || state.route[0] === 'create' || hasEmbed(state.route[0]));
   if (isStateful) { syncDynamic(); return; }
   renderedKey = key;
 
