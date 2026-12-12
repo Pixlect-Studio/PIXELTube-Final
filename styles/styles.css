@@ -621,6 +621,12 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 }
 .modal>h2{font-size:21px;font-weight:900;letter-spacing:-.35px;padding-right:40px;margin-bottom:8px}
 .modal>.lede{color:var(--muted);font-size:13.5px;line-height:1.6;margin-bottom:20px}
+.terms-consent .terms-consent-document{max-height:min(56vh,560px);overflow-y:auto;border-block:1px solid var(--line)}
+.terms-consent .legal{max-width:none;padding:14px 6px;font-size:13px}
+.terms-consent .legal h1{font-size:20px}
+.terms-consent .legal h2{margin-top:20px;font-size:16px}
+.terms-consent-check{display:flex;align-items:flex-start;gap:9px;color:var(--muted);font-size:13px;line-height:1.5}
+.terms-consent-check input{margin-top:3px;flex:none}
 .modal .close{
   position:absolute;top:16px;right:16px;width:36px;height:36px;
   display:grid;place-items:center;border-radius:50%;color:var(--muted);

@@ -10,7 +10,7 @@ export function viewPrivacy() {
   return `
     <article class="legal">
       <h1>Privacy Policy</h1>
-      <p class="updated">Last updated: 13 October 2026</p>
+      <p class="updated">Last updated: 11 December 2026</p>
 
       <p>
         PIXELTube ("we", "us", "our") is a video-sharing platform operated by
@@ -72,9 +72,10 @@ export function viewPrivacy() {
         <li>Whether you've accepted the Community Guidelines</li>
       </ul>
       <p>
-        This data never leaves your device unless you clear it manually. You
-        can clear it at any time by visiting the Feed page and clicking
-        "Clear search history", or by clearing your browser's site data.
+        This data stays in your browser. PIXELTube uses recent searches to
+        personalize your Feed and select relevant ads; search terms are not
+        sent to advertisers. You can clear search history from the Feed or
+        clear your browser's site data.
       </p>
 
       <h2>2. How we use your information</h2>
@@ -86,9 +87,10 @@ export function viewPrivacy() {
         <li>To prevent abuse, spam, and illegal activity</li>
       </ul>
       <p>
-        We do not sell your personal information. We do not run targeted
-        advertising. We do not share your data with third parties except as
-        described in Section 4.
+        We do not sell your personal information or use third-party ad
+        trackers. Our own ads may be selected on your device using recent
+        searches; we do not share search terms with advertisers. We do not
+        share your data with third parties except as described in Section 4.
       </p>
 
       <h2>3. Children's privacy</h2>
@@ -186,7 +188,7 @@ export function viewTerms() {
   return `
     <article class="legal">
       <h1>Terms &amp; Conditions</h1>
-      <p class="updated">Last updated: 13 October 2026</p>
+      <p class="updated">Last updated: 11 December 2026</p>
 
       <p>
         Welcome to PIXELTube. These Terms &amp; Conditions ("Terms") govern
@@ -219,6 +221,14 @@ export function viewTerms() {
         You may create up to <b>six channels</b> on your account: one primary
         channel (auto-created with your PIXLECT username) and up to five
         additional channels.
+      </p>
+      <h3>Search activity and ad selection</h3>
+      <p>
+        PIXELTube uses your recent search terms, saved in your browser (up to
+        20 searches), to personalize your Feed and select ads that may be
+        relevant. This matching happens on your device; we do not send your
+        search terms to advertisers. You can clear your search history from
+        the Feed or clear your browser's site data.
       </p>
 
       <h2>3. Content you upload</h2>
@@ -338,8 +348,8 @@ export function viewTerms() {
       <p>
         We may update these Terms from time to time. When we do, we will
         update the "Last updated" date at the top. Material changes will be
-        announced on the platform. Continued use of PIXELTube after a change
-        constitutes acceptance of the updated Terms.
+        announced on the platform and require you to review and expressly
+        accept the updated Terms before continuing to use PIXELTube.
       </p>
 
       <h2>12. Governing law</h2>

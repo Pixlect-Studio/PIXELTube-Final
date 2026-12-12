@@ -26,12 +26,12 @@ import {
 } from './sec.js?v=32';
 
 import { viewStudio } from './studio.js';
-import { viewPrivacy, viewTerms, viewGuidelines } from './legal.js';
+import { viewPrivacy, viewTerms, viewGuidelines } from './legal.js?v=2';
 import { viewGame, initGame } from './game.js?v=2';
 import { initSupport } from './ai.js?v=102';
 import './apps.js?v=104';
 import { viewEmbed, initEmbed, hasEmbed } from './embeds.js?v=1';
-import { getAdConfig, adSources, bindAdminAds, parseAdSource } from './ads.js?v=2';
+import { getAdConfig, bindAdminAds, parseAdSource, pickAdSource } from './ads.js?v=3';
 import {
   FIREBASE_PRIMARY,
   FIREBASE_BACKUP,
@@ -267,11 +267,39 @@ function closeModal() {
   const root = $('#modalRoot');
   if (root) root.innerHTML = '';
 }
+const TERMS_VERSION = '2026-12-11-search-activity';
+
+function showUpdatedTermsConsent() {
+  let acceptedVersion = '';
+  try { acceptedVersion = localStorage.getItem('pixeltube_terms_accepted_version') || ''; } catch (_) {}
+  if (acceptedVersion === TERMS_VERSION) return;
+
+  const root = $('#modalRoot');
+  if (!root) return;
+  root.innerHTML = `<div class="modal-backdrop"><div class="modal-wrap">
+    <section class="modal terms-consent" data-terms-consent role="dialog" aria-modal="true" aria-labelledby="termsConsentTitle">
+      <h2 id="termsConsentTitle">Our Terms Of Service Has Updated</h2>
+      <p class="lede">Review the updated Terms below. You must agree to continue using PIXELTube.</p>
+      <div class="terms-consent-document">${viewTerms()}</div>
+      <label class="terms-consent-check"><input type="checkbox" data-terms-consent-check> I have reviewed and agree to the Terms of Service.</label>
+      <div class="form-actions"><button class="btn-primary" data-terms-consent-agree type="button" disabled>Review and Agree</button></div>
+    </section>
+  </div></div>`;
+
+  const checkbox = root.querySelector('[data-terms-consent-check]');
+  const agreeButton = root.querySelector('[data-terms-consent-agree]');
+  checkbox?.addEventListener('change', () => { agreeButton.disabled = !checkbox.checked; });
+  agreeButton?.addEventListener('click', () => {
+    if (!checkbox?.checked) return;
+    try { localStorage.setItem('pixeltube_terms_accepted_version', TERMS_VERSION); } catch (_) {}
+    closeModal();
+  });
+}
 document.addEventListener('click', (e) => {
   if (e.target.matches('[data-modal-backdrop]')) closeModal();
 });
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') closeModal();
+  if (e.key === 'Escape' && !document.querySelector('[data-terms-consent]')) closeModal();
 });
 
 /* ============================================================
@@ -1962,11 +1990,7 @@ function setupCommentForm(ctx, vid) {
 const AD_DEFAULT_TIMING = { firstMin: 8, firstMax: 15, gapMin: 20, gapMax: 45 };
 
 function pickAd() {
-  const cfg = getAdConfig();
-  if (!cfg.enabled) return null;
-  const files = adSources();
-  if (!files.length) return null;
-  return files[Math.floor(Math.random() * files.length)];
+  return pickAdSource();
 }
 
 function nextAdBreakAt(prevTarget, dur) {
@@ -3008,6 +3032,7 @@ renderTopbar();
 renderSidebar();
 initSupport();
 render(true);
+showUpdatedTermsConsent();
 boot();
 
 function syncConnectionUI() {
