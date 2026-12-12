@@ -8,6 +8,13 @@
 
   const CONFIG = {
     appName: 'PIXELTube',
+    // Sign-in messages are accepted only from these origins (or this page's own origin).
+    // Keep in step with PIXLECT_TRUSTED_ORIGINS in js/main.js.
+    accountOrigins: [
+      'https://www.account.pixlect-studios.com',
+      'https://account.pixlect-studios.com',
+      'https://accounts.pixlect-studios.com'
+    ],
     authServerDomain: 'https://www.account.pixlect-studios.com/domain.json',
     loginUrl: 'https://www.account.pixlect-studios.com/index.html',
     localDomainJson: '/domain.json',
@@ -130,10 +137,9 @@
         status: 'success',
         user
       };
+      // Same-window only. The user object is never posted to another window:
+      // posting to window.opener with '*' handed it to whatever site opened this tab.
       window.postMessage(payload, location.origin);
-      if (window.opener && !window.opener.closed) {
-        window.opener.postMessage(payload, '*');
-      }
     } catch (err) {
       console.warn('[pixlect] could not broadcast auth success:', err);
     }
@@ -148,6 +154,8 @@
   });
 
   window.addEventListener('message', (e) => {
+    // Reject messages from any other site or frame, so none can sign in a fake user.
+    if (!CONFIG.accountOrigins.includes(e.origin) && e.origin !== location.origin) return;
     if (!e.data) return;
     if (e.data.type === 'PIXLECT_AUTH_SUCCESS' || e.data.type === 'PIXLECT_AUTH') {
       const clean = normalizeUser(e.data.user);
