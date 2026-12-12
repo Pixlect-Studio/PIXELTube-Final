@@ -31,7 +31,7 @@ import { viewGame, initGame } from './game.js?v=2';
 import { initSupport } from './ai.js?v=102';
 import './apps.js?v=104';
 import { viewEmbed, initEmbed, hasEmbed } from './embeds.js?v=1';
-import { getAdConfig, bindAdminAds, parseAdSource, pickAdSource } from './ads.js?v=3';
+import { getAdConfig, bindAdminAds, parseAdSource, pickAdSource } from './ads.js?v=4';
 import {
   FIREBASE_PRIMARY,
   FIREBASE_BACKUP,
@@ -1519,6 +1519,7 @@ let renderedKey = null;
 
 function render(force = false) {
   const key = state.route.join('/');
+  const sameRoute = key === renderedKey;
   /* Embeds are stateful too: re-rendering them would reload the iframe on
      every database update. */
   const isStateful = !force && key === renderedKey &&
@@ -1530,7 +1531,7 @@ function render(force = false) {
   const view = $('#view');
   if (!view) return;
   view.classList.toggle('snap', state.route[0] === 'minis');
-  view.scrollTop = 0;
+  if (!sameRoute) view.scrollTop = 0;
 
   const [page, arg] = state.route;
 

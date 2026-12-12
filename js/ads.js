@@ -361,8 +361,7 @@ export function bindAdminAds(root, saveHook) {
     if (!e.target.closest('[data-ad-src-row]')) return;
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
-      const cfg = persistSources();
-      if (typeof saveHook === 'function') saveHook(cfg);
+      persistSources();
     }, 600);
   });
 }
