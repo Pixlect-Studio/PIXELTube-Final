@@ -642,7 +642,15 @@ async function boot() {
     await new Promise((resolve) => {
       let done = false;
       let initialLoadTimer = null;
-      const rootRef = ref(db, 'pixeltube');
+      /* Listen to each section instead of the whole 'pixeltube' node: that
+         node also holds videoSrc (small videos stored as text, 40+ MB),
+         which is fetched per video on demand and must never block the feed. */
+      const NODES = ['videos', 'channels', 'playlists', 'users', 'reports', 'moderationAudit', 'audit',
+        'admins', 'comments', 'adConfig', 'coins', 'adImpressions', 'verifiedViews'];
+      const data = {};
+      const loaded = new Set();
+      let flushTimer = null;
+      const flush = () => { flushTimer = null; applyData({ ...data }); setStatus(); };
 
       const showCachedView = () => {
         try {
@@ -652,29 +660,38 @@ async function boot() {
         hideLoader();
       };
 
-      onValue(rootRef,
-        s => {
-          if (initialLoadTimer) clearTimeout(initialLoadTimer);
-          applyData(s.val() || {});
-          setStatus();
-          if (!done) {
-            done = true;
-            setLoaderStatus('Loaded.');
-            setTimeout(hideLoader, 100);
-            resolve();
-          }
+      const finishInitialLoad = () => {
+        if (done || loaded.size < NODES.length) return;
+        done = true;
+        if (initialLoadTimer) clearTimeout(initialLoadTimer);
+        flush();
+        setLoaderStatus('Loaded.');
+        setTimeout(hideLoader, 100);
+        resolve();
+      };
+
+      NODES.forEach(node => onValue(ref(db, 'pixeltube/' + node),
+        snap => {
+          if (snap.exists()) data[node] = snap.val(); else delete data[node];
+          loaded.add(node);
+          if (!done) { finishInitialLoad(); return; }
+          // Batch bursts (several nodes changing together) into one render.
+          if (!flushTimer) flushTimer = setTimeout(flush, 50);
         },
         err => {
-          if (initialLoadTimer) clearTimeout(initialLoadTimer);
-          console.warn('[main.js] stream error:', err);
-          if (!done) {
+          console.warn('[main.js] stream error on', node, err);
+          loaded.add(node); // a section we can't read shouldn't hold up the rest
+          if (!done && node === 'videos') {
             done = true;
+            if (initialLoadTimer) clearTimeout(initialLoadTimer);
             setLoaderStatus('Using offline mode…');
             setTimeout(() => { bootLocal(); hideLoader(); }, 200);
             resolve();
+            return;
           }
+          finishInitialLoad();
         }
-      );
+      ));
 
       initialLoadTimer = setTimeout(() => {
         if (!done) {
