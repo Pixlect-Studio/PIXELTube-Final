@@ -1,0 +1,130 @@
+{
+  "rules": {
+    "pixeltube": {
+      ".read": true,
+      "videos": {
+        ".indexOn": [
+          "createdBy"
+        ],
+        "$vid": {
+          ".write": "auth != null && ((!data.exists() && newData.child('createdBy').val() === auth.uid && root.child('pixeltube/channels/' + newData.child('channelId').val() + '/ownerUid').val() === auth.uid && (newData.child('srcBackend').val() !== 'youtube' || root.child('pixeltube/coins/' + auth.uid + '/spent/embed_' + $vid).exists())) || (data.exists() && data.child('createdBy').val() === auth.uid) || (auth != null && (auth.token.admin === true || root.child('pixeltube/admins/' + auth.uid).exists() || root.child('pixeltube/admins/pl_' + auth.uid).exists())))",
+          ".validate": "(data.exists() || newData.hasChildren(['id', 'channelId', 'createdAt', 'createdBy'])) && ((auth != null && (auth.token.admin === true || root.child('pixeltube/admins/' + auth.uid).exists() || root.child('pixeltube/admins/pl_' + auth.uid).exists())) || (newData.child('createdBy').val() === (data.exists() ? data.child('createdBy').val() : auth.uid) && (newData.child('reviewStatus').val() === data.child('reviewStatus').val() || (!data.exists() && newData.child('reviewStatus').val() === 'pending')) && (data.exists() || root.child('pixeltube/channels/' + newData.child('channelId').val() + '/publishingMode').val() !== 'REVIEW' || newData.child('reviewStatus').val() === 'pending') && newData.child('moderation/hidden').val() === data.child('moderation/hidden').val() && newData.child('moderation/restricted').val() === data.child('moderation/restricted').val()))",
+          "views": {
+            ".write": true,
+            ".validate": "newData.isNumber() && newData.val() >= 0 && (data.exists() ? (newData.val() === data.val() || newData.val() === data.val() + 1) : newData.val() <= 1)"
+          },
+          "likes": {
+            ".write": "auth != null",
+            ".validate": "newData.isNumber() && newData.val() >= 0 && (data.exists() ? (newData.val() === data.val() || newData.val() === data.val() + 1 || newData.val() === data.val() - 1) : newData.val() <= 1)"
+          },
+          "dislikes": {
+            ".write": "auth != null",
+            ".validate": "newData.isNumber() && newData.val() >= 0 && (data.exists() ? (newData.val() === data.val() || newData.val() === data.val() + 1 || newData.val() === data.val() - 1) : newData.val() <= 1)"
+          }
+        }
+      },
+      "videoSrc": {
+        "$vid": {
+          ".write": "auth != null && ((auth != null && (auth.token.admin === true || root.child('pixeltube/admins/' + auth.uid).exists() || root.child('pixeltube/admins/pl_' + auth.uid).exists())) || !root.child('pixeltube/videos/' + $vid).exists() || root.child('pixeltube/videos/' + $vid).child('createdBy').val() === auth.uid)",
+          ".validate": "newData.isString()"
+        }
+      },
+      "verifiedViews": {
+        "$vid": {
+          ".write": "auth != null",
+          ".validate": "newData.isNumber() && newData.val() === (data.exists() ? data.val() : 0) + 1 && newData.parent().parent().parent().child('pixeltube_private/viewStamps/' + $vid + '/' + auth.uid).val() === now"
+        }
+      },
+      "adImpressions": {
+        "$vid": {
+          ".write": "auth != null",
+          ".validate": "newData.isNumber() && newData.val() === (data.exists() ? data.val() : 0) + 1 && newData.parent().parent().parent().child('pixeltube_private/adStamps/' + $vid + '/' + auth.uid).val() === now"
+        }
+      },
+      "channels": {
+        ".indexOn": [
+          "ownerUid"
+        ],
+        "$cid": {
+          ".write": "auth != null && ((!data.exists() && newData.child('ownerUid').val() === auth.uid) || (data.exists() && data.child('ownerUid').val() === auth.uid) || (auth != null && (auth.token.admin === true || root.child('pixeltube/admins/' + auth.uid).exists() || root.child('pixeltube/admins/pl_' + auth.uid).exists())))",
+          ".validate": "(auth != null && (auth.token.admin === true || root.child('pixeltube/admins/' + auth.uid).exists() || root.child('pixeltube/admins/pl_' + auth.uid).exists())) || (newData.child('ownerUid').val() === auth.uid && newData.child('verified').val() === data.child('verified').val() && newData.child('publishingMode').val() === data.child('publishingMode').val() && newData.child('moderation/expiresAt').val() === data.child('moderation/expiresAt').val() && newData.child('moderation/reason').val() === data.child('moderation/reason').val() && newData.child('moderation/strikes').val() === data.child('moderation/strikes').val())"
+        }
+      },
+      "users": {
+        "$uid": {
+          "mod": {
+            ".write": "(auth != null && (auth.token.admin === true || root.child('pixeltube/admins/' + auth.uid).exists() || root.child('pixeltube/admins/pl_' + auth.uid).exists()))"
+          },
+          "$other": {
+            ".write": "auth != null && ($uid === 'pl_' + auth.uid || (auth != null && (auth.token.admin === true || root.child('pixeltube/admins/' + auth.uid).exists() || root.child('pixeltube/admins/pl_' + auth.uid).exists())))"
+          }
+        }
+      },
+      "comments": {
+        "$vid": {
+          "$cid": {
+            ".write": "auth != null && ((!data.exists() && newData.child('uid').val() === auth.uid) || (data.exists() && data.child('uid').val() === auth.uid) || root.child('pixeltube/videos/' + $vid).child('createdBy').val() === auth.uid || (auth != null && (auth.token.admin === true || root.child('pixeltube/admins/' + auth.uid).exists() || root.child('pixeltube/admins/pl_' + auth.uid).exists())))",
+            ".validate": "newData.hasChildren(['uid', 'text', 'ts']) && newData.child('text').isString() && newData.child('text').val().length <= 5000"
+          }
+        }
+      },
+      "playlists": {
+        "$pid": {
+          ".write": "auth != null && ((!data.exists() && newData.child('ownerUid').val() === auth.uid) || data.child('ownerUid').val() === auth.uid || (auth != null && (auth.token.admin === true || root.child('pixeltube/admins/' + auth.uid).exists() || root.child('pixeltube/admins/pl_' + auth.uid).exists())))",
+          ".validate": "newData.child('ownerUid').val() === (data.exists() ? data.child('ownerUid').val() : auth.uid) || (auth != null && (auth.token.admin === true || root.child('pixeltube/admins/' + auth.uid).exists() || root.child('pixeltube/admins/pl_' + auth.uid).exists()))"
+        }
+      },
+      "reports": {
+        "$rid": {
+          ".write": "auth != null && ((!data.exists() && newData.child('reporterUid').val() === auth.uid) || (auth != null && (auth.token.admin === true || root.child('pixeltube/admins/' + auth.uid).exists() || root.child('pixeltube/admins/pl_' + auth.uid).exists())))"
+        }
+      },
+      "moderationAudit": {
+        "$aid": {
+          ".write": "(auth != null && (auth.token.admin === true || root.child('pixeltube/admins/' + auth.uid).exists() || root.child('pixeltube/admins/pl_' + auth.uid).exists()))"
+        }
+      },
+      "admins": {
+        ".write": "(auth != null && (auth.token.admin === true || root.child('pixeltube/admins/' + auth.uid).exists() || root.child('pixeltube/admins/pl_' + auth.uid).exists()))"
+      },
+      "adConfig": {
+        ".write": "(auth != null && (auth.token.admin === true || root.child('pixeltube/admins/' + auth.uid).exists() || root.child('pixeltube/admins/pl_' + auth.uid).exists()))"
+      },
+      "quotas": {
+        "$uid": {
+          "uploads": {
+            "$vid": {
+              ".write": "auth != null && newData.exists() && ($uid === auth.uid || (auth != null && (auth.token.admin === true || root.child('pixeltube/admins/' + auth.uid).exists() || root.child('pixeltube/admins/pl_' + auth.uid).exists())))",
+              ".validate": "newData.hasChildren(['bytes', 'at']) && newData.child('bytes').isNumber() && newData.child('bytes').val() >= 0 && (!data.exists() || newData.child('bytes').val() === data.child('bytes').val())"
+            }
+          }
+        }
+      },
+      "coins": {
+        ".write": false
+      },
+      "$other": {
+        ".write": false
+      }
+    },
+    "pixeltube_private": {
+      ".read": false,
+      "viewStamps": {
+        "$vid": {
+          "$uid": {
+            ".write": "auth != null && $uid === auth.uid && root.child('pixeltube/videos/' + $vid).child('createdBy').exists() && root.child('pixeltube/videos/' + $vid).child('createdBy').val() !== auth.uid",
+            ".validate": "newData.val() === now && (!data.exists() || data.val() <= now - 1800000)"
+          }
+        }
+      },
+      "adStamps": {
+        "$vid": {
+          "$uid": {
+            ".write": "auth != null && $uid === auth.uid && root.child('pixeltube/videos/' + $vid).child('createdBy').exists() && root.child('pixeltube/videos/' + $vid).child('createdBy').val() !== auth.uid",
+            ".validate": "newData.val() === now && (!data.exists() || data.val() <= now - 600000)"
+          }
+        }
+      }
+    }
+  }
+}

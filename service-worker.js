@@ -4,8 +4,8 @@
      without a network
    - keeps the offline video download range handler
 */
-const CACHE_NAME = 'pixeltube-app-js-v31';
-const SHELL_CACHE = 'pixeltube-shell-v31';
+const CACHE_NAME = 'pixeltube-app-js-v36';
+const SHELL_CACHE = 'pixeltube-shell-v36';
 
 /* Config scripts must never be served from the cache without revalidating.
    firebase-configs.js used to be stored cache-first, so a rotated Firebase
@@ -17,18 +17,19 @@ const LIVE_SCRIPTS = new Set([
 ]);
 
 const APP_SCRIPTS = [
-  './js/main.js?v=109',
+  './js/main.js?v=127',
   './js/helpers.js',
-  './js/storage.js?v=106',
+  './js/storage.js?v=108',
   './js/firebase-configs.js',
   './js/env.js',
   './js/boot.js?v=105',
   './js/boot-cinema.js?v=101',
-  './js/channel.js',
+  './js/channel.js?v=2',
   './js/sec.js?v=32',
   './js/studio.js',
   './js/legal.js',
-  './js/offline.js',
+  './js/offline.js?v=2',
+  './js/coins.js?v=4',
   './js/login.js?v=102',
   './js/settings.js?v=103',
   './js/game.js?v=2',
@@ -40,7 +41,7 @@ const APP_SCRIPTS = [
 const SHELL_ASSETS = [
   './',
   './index.html',
-  './styles/styles.css?v=113',
+  './styles/styles.css?v=116',
   './logo.png',
   './manifest.webmanifest',
   './icons/icon-192.png',

@@ -20,12 +20,19 @@
      POST   /api/auth/refresh               { refreshToken }
      POST   /api/auth/verify                { idToken }
      POST   /api/auth/send-oob              { email, requestType }
+     POST   /api/auth/firebase-token        { idToken } PIXLECT token → database sign-in token
+     POST   /api/coins/sync                 pay unlocked Pixelated Coins rewards   (Bearer)
+     POST   /api/coins/share                once-a-day share reward               (Bearer)
+     POST   /api/coins/spend                { item, vid?, bytes?, title? }        (Bearer)
+     POST   /api/coins/refund-embed         { vid }                               (Bearer)
      GET    /domain.json                    PIXLECT auth discovery
 
    Secrets (Bunny API key etc.) come from the environment /
    data.env and NEVER leave this process.
    ============================================================ */
 import { configValue, envStatus, seedConfig } from './config.js';
+import { createCustomToken, adminConfigured } from './firebase-admin.js';
+import { syncCoins, shareReward, spendCoins, refundEmbed } from './coins-server.js';
 export { seedConfig }; // re-exported for backend/server.js (local file seeding)
 
 const PRIMARY_FIREBASE_API_KEY = 'AIzaSyBLc2W7w4F0XSnsNlHbmlaSyM982Ha2bhM'; // public web key (js/main.js)
@@ -72,8 +79,8 @@ function firebaseApiKey() {
   return configValue('FIREBASE_API_KEY', PRIMARY_FIREBASE_API_KEY);
 }
 
-async function callIdentityToolkit(action, body) {
-  const res = await fetch(`${FIREBASE_IAP}/${action}?key=${firebaseApiKey()}`, {
+async function callIdentityToolkit(action, body, apiKey = firebaseApiKey()) {
+  const res = await fetch(`${FIREBASE_IAP}/${action}?key=${apiKey}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body)
@@ -150,6 +157,50 @@ async function verifyIdToken(idToken) {
     };
   } catch (err) {
     return { valid: false, reason: err.message || 'invalid token' };
+  }
+}
+
+/* ---------------- PIXLECT → database sign-in ----------------
+   PIXLECT accounts live in the "consolecreator" Firebase project. Its
+   ID token is checked with Google, then exchanged for a custom token
+   for the main database, so security rules can trust auth.uid. */
+const PIXLECT_FIREBASE_API_KEY = 'AIzaSyB9LPl448SZoyIkLZZ0czLeHpKH4jv5eS8'; // public web key (account.pixlect-studios.com)
+const DEFAULT_ADMIN_UIDS = ['dSs1Y55uKrcCeaXYLOqI2yco4HL2', 'SqQBVRd7A1aVxllN5XxKbLVGprw1', '67f9CRKuPAUk0dMpAz3TygtfQSW2', 'LnxFnPobLvap8n70EiFy35H2jOJ3', 'OqCW6v05RAQnPGb2gpA20cDSMTf1'];
+
+async function pixlectFirebaseToken(request) {
+  if (!adminConfigured()) return json(request, { error: 'Database sign-in is not configured (FIREBASE_SERVICE_ACCOUNT missing)' }, 503);
+  const { idToken } = await request.json().catch(() => ({}));
+  if (!idToken) return json(request, { error: 'idToken is required' }, 400);
+  let user;
+  try {
+    const data = await callIdentityToolkit('accounts:lookup', { idToken: String(idToken) },
+      configValue('PIXLECT_FIREBASE_API_KEY', PIXLECT_FIREBASE_API_KEY));
+    user = data?.users?.[0];
+  } catch (_) { user = null; }
+  if (!user?.localId) return json(request, { error: 'PIXLECT sign-in could not be verified' }, 401);
+
+  const adminUids = configValue('ADMIN_UIDS', DEFAULT_ADMIN_UIDS.join(',')).split(',').map(s => s.trim()).filter(Boolean);
+  const claims = adminUids.includes(user.localId) ? { admin: true } : {};
+  const customToken = await createCustomToken(user.localId, claims);
+  return json(request, {
+    ok: true,
+    customToken,
+    user: { uid: user.localId, email: user.email || '', username: user.email ? user.email.split('@')[0] : 'user' }
+  });
+}
+
+/** Coins routes need the caller's database session (signed in with the custom token). */
+async function requireDbUser(request) {
+  const user = await getAuthUser(request);
+  if (!user?.localId) throw json(request, { error: 'Sign in required' }, 401);
+  return user.localId;
+}
+
+async function coinsRoute(request, fn) {
+  try { return json(request, await fn()); }
+  catch (err) {
+    if (err instanceof Response) throw err;
+    return json(request, { error: err?.message || 'Coins request failed' }, err?.status || 500);
   }
 }
 
@@ -503,6 +554,19 @@ export async function handleApi(request) {
       const { idToken } = await request.json().catch(() => ({}));
       const verdict = await verifyIdToken(idToken);
       return json(request, { ok: verdict.valid, ...verdict });
+    }
+
+    if (sub === '/auth/firebase-token' && request.method === 'POST') {
+      return await pixlectFirebaseToken(request);
+    }
+
+    if (sub.startsWith('/coins/') && request.method === 'POST') {
+      const uid = await requireDbUser(request);
+      const body = await request.json().catch(() => ({}));
+      if (sub === '/coins/sync')         return coinsRoute(request, () => syncCoins(uid));
+      if (sub === '/coins/share')        return coinsRoute(request, () => shareReward(uid));
+      if (sub === '/coins/spend')        return coinsRoute(request, () => spendCoins(uid, body));
+      if (sub === '/coins/refund-embed') return coinsRoute(request, () => refundEmbed(uid, body.vid));
     }
 
     if (sub === '/auth/send-oob' && request.method === 'POST') {

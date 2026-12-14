@@ -52,14 +52,34 @@ export const MAX_LONG_UPLOAD_BYTES  = STANDARD_STORAGE_BYTES;
 export const MAX_MINI_UPLOAD_BYTES  = STANDARD_STORAGE_BYTES;
 export const FALLBACK_MAX_BYTES     = 500 * 1024 * 1024; // base64 fallback ceiling
 
+/* Extra allowance bought with Pixelated Coins. It raises both the stored
+   total and the weekly cap, so the space paid for is actually usable. */
+let planBonusBytes = 0;
+export function setPlanBonusBytes(bytes) { planBonusBytes = Math.max(0, Number(bytes) || 0); }
+
 export function quotaPlan(channel) {
   const verified = !!(channel && channel.verified);
   return {
     verified,
     name: verified ? 'Verified' : 'Standard',
-    storageBytes: verified ? VERIFIED_STORAGE_BYTES : STANDARD_STORAGE_BYTES,
-    weeklyBytes: verified ? 0 : STANDARD_WEEKLY_BYTES
+    bonusBytes: planBonusBytes,
+    storageBytes: (verified ? VERIFIED_STORAGE_BYTES : STANDARD_STORAGE_BYTES) + planBonusBytes,
+    weeklyBytes: verified ? 0 : STANDARD_WEEKLY_BYTES + planBonusBytes
   };
+}
+
+/* Uploads under 10 MB are always free: they never hit the allowance gate
+   and never cost Pixelated Coins. They are still recorded in the ledger. */
+export const FREE_UPLOAD_BYTES = 10 * 1024 * 1024;
+export const isFreeUpload = (bytes) => (Number(bytes) || 0) < FREE_UPLOAD_BYTES;
+
+/** Bytes still missing for an upload of `bytes`, across storage and weekly caps (0 = fits). */
+export function quotaShortfall(quota, bytes) {
+  if (!quota) return 0;
+  const size = Math.max(0, Number(bytes) || 0);
+  const storageGap = size - quota.remaining;
+  const weeklyGap = quota.verified ? 0 : size - quota.weeklyRemaining;
+  return Math.max(0, storageGap, weeklyGap);
 }
 
 /** Total storage allowance for a channel. */
@@ -157,14 +177,14 @@ export function checkQuota(quota, bytes) {
       ok: false,
       code: 'storage_limit',
       message: `Not enough space: ${(quota.used / GB).toFixed(2)} GB of ${quota.storageBytes / GB} GB used, ${(quota.remaining / GB).toFixed(2)} GB left. ` +
-        (quota.verified ? 'Delete a video to free space.' : 'Delete a video or upgrade to Verified (10 GB).')
+        'Delete a video, or spend Pixelated Coins to upload past your allowance.'
     };
   }
   if (!quota.verified && size > quota.weeklyRemaining) {
     return {
       ok: false,
       code: 'weekly_limit',
-      message: `Weekly limit reached: standard channels upload 5 GB every 7 days. ${(quota.weeklyRemaining / GB).toFixed(2)} GB left${quota.resetAt ? ' until ' + resetLabel(quota.resetAt) : ''}.`
+      message: `Weekly limit reached: you can upload ${(quota.weeklyBytes / GB).toFixed(0)} GB every 7 days. ${(quota.weeklyRemaining / GB).toFixed(2)} GB left${quota.resetAt ? ' until ' + resetLabel(quota.resetAt) : ''}.`
     };
   }
   return { ok: true };
@@ -483,9 +503,11 @@ export async function uploadVideo(ctx, file, vid, kind, onProgress) {
   }
 
   // Account-wide storage + weekly allowance, checked before any bytes move.
-  const quota = await readQuota(ctx, channel);
-  const verdict = checkQuota(quota, file.size);
-  if (!verdict.ok) throw new Error(verdict.message);
+  if (!isFreeUpload(file.size)) {
+    const quota = await readQuota(ctx, channel);
+    const verdict = checkQuota(quota, file.size);
+    if (!verdict.ok) throw new Error(verdict.message);
+  }
 
   // Upload routing: small files to Firebase, larger via Bunny + fallback
   // Route uploads under 5MB to Firebase directly

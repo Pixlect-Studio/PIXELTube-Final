@@ -280,6 +280,14 @@ export function promptEditChannel(ctx) {
       </div>
     </div>
 
+    <div class="field">
+      <label>Donate links <small style="color:var(--muted);font-weight:500">— shown at the end of your channel and videos (https only, up to 3)</small></label>
+      ${[0, 1, 2].map(i => {
+        const l = (Array.isArray(ch.donateLinks) ? ch.donateLinks : Object.values(ch.donateLinks || {}))[i] || {};
+        return `<div style="display:flex;gap:8px;margin-bottom:6px"><input class="ch-donate-label" type="text" maxlength="40" placeholder="Label (e.g. Ko-fi)" value="${esc(l.label || '')}" style="flex:0 0 38%" /><input class="ch-donate-url" type="url" maxlength="300" placeholder="https://ko-fi.com/yourname" value="${esc(l.url || '')}" style="flex:1" /></div>`;
+      }).join('')}
+    </div>
+
     ${!isPrimary ? `
       <div class="info-note" style="margin-bottom:14px">
         ${videoCount === 0
@@ -351,7 +359,17 @@ export function promptEditChannel(ctx) {
     const handle = document.getElementById('chHandle').value.trim();
     if (!name) { toast('Channel name is required'); return; }
 
-    const payload = { name, handle };
+    const labels = [...document.querySelectorAll('.ch-donate-label')];
+    const urls = [...document.querySelectorAll('.ch-donate-url')];
+    const donateLinks = [];
+    for (let i = 0; i < urls.length; i++) {
+      const u = urls[i].value.trim();
+      if (!u) continue;
+      if (!/^https:\/\/[^\s]+$/i.test(u)) { toast('Donate links must start with https://'); return; }
+      donateLinks.push({ label: labels[i].value.trim().slice(0, 40) || 'Donate', url: u.slice(0, 300) });
+    }
+
+    const payload = { name, handle, donateLinks: donateLinks.length ? donateLinks : null };
     if (chAvMode === 'remove') payload.avatar = '';
     else if (chAvMode === 'upload' || chAvMode === 'url') payload.avatar = chAvData;
 

@@ -1,6 +1,13 @@
 const DOWNLOADS_KEY = 'pixeltube_offline_downloads';
 const CACHE_NAME = 'pixeltube-video-downloads-v1';
 export const OFFLINE_LIMIT_BYTES = 2 * 1024 * 1024 * 1024;
+// Extra offline space bought with Pixelated Coins (Add-Ons).
+let offlineBonusBytes = 0;
+export function setOfflineBonusBytes(bytes) { offlineBonusBytes = Math.max(0, Number(bytes) || 0); }
+export function offlineLimitBytes() { return OFFLINE_LIMIT_BYTES + offlineBonusBytes; }
+function limitError() {
+  return new Error(`This download would exceed the ${Math.round(offlineLimitBytes() / 1024 / 1024 / 1024)} GB offline storage limit.`);
+}
 
 let playbackUrls = [];
 
@@ -37,13 +44,13 @@ export async function saveOfflineVideo(video, channel, sourceUrl) {
   const addResource = async (url, response) => {
     if (!response.ok) throw new Error(`A video segment returned ${response.status}.`);
     const declaredSize = Number(response.headers.get('content-length')) || 0;
-    const remaining = OFFLINE_LIMIT_BYTES - storedBytes - downloadedBytes;
-    if (declaredSize > remaining) throw new Error('This download would exceed the 2 GB offline storage limit.');
+    const remaining = offlineLimitBytes() - storedBytes - downloadedBytes;
+    if (declaredSize > remaining) throw limitError();
 
     const blob = await response.blob();
     const size = blob.size;
-    if (size > OFFLINE_LIMIT_BYTES - storedBytes - downloadedBytes) {
-      throw new Error('This download would exceed the 2 GB offline storage limit.');
+    if (size > offlineLimitBytes() - storedBytes - downloadedBytes) {
+      throw limitError();
     }
 
     const key = new URL(String(resources.length), cachePrefix).href;
@@ -107,8 +114,8 @@ export async function saveOfflineVideo(video, channel, sourceUrl) {
       if (!response.ok) throw new Error(`Video download returned ${response.status}.`);
       const declaredSize = Number(response.headers.get('content-length')) || 0;
       if (!declaredSize) throw new Error('The video size could not be verified, so it cannot be saved safely.');
-      if (declaredSize > OFFLINE_LIMIT_BYTES - storedBytes) {
-        throw new Error('This download would exceed the 2 GB offline storage limit.');
+      if (declaredSize > offlineLimitBytes() - storedBytes) {
+        throw limitError();
       }
       await addResource(sourceUrl, response);
     }
