@@ -31,7 +31,7 @@ import { viewGame, initGame } from './game.js?v=2';
 import { initSupport } from './ai.js?v=102';
 import './apps.js?v=104';
 import { viewEmbed, initEmbed, hasEmbed } from './embeds.js?v=1';
-import { getAdConfig, bindAdminAds, parseAdSource, pickAdSource } from './ads.js?v=4';
+import { getAdConfig, bindAdminAds, parseAdSource, pickAdSource, applyRemoteAdConfig, setAdConfigPublisher } from './ads.js?v=5';
 import {
   FIREBASE_PRIMARY,
   FIREBASE_BACKUP,
@@ -90,6 +90,15 @@ try {
 const ADMIN_USERNAMES = ['admin14', 'DASHORTSGOD', 'aaraiz.adnan2020', 'tope.gaming14'];
 const ADMIN_UIDS      = ['dSs1Y55uKrcCeaXYLOqI2yco4HL2', 'SqQBVRd7A1aVxllN5XxKbLVGprw1', '67f9CRKuPAUk0dMpAz3TygtfQSW2', 'LnxFnPobLvap8n70EiFy35H2jOJ3', 'OqCW6v05RAQnPGb2gpA20cDSMTf1'];
 const HARDCODED_ADMIN_UIDS = new Set(ADMIN_UIDS);
+
+/* Ad Manager changes are written to the database so every browser plays them. */
+setAdConfigPublisher((cfg) => {
+  if (state.mode !== 'firebase' || !db || !isAdmin()) return;
+  return set(ref(db, 'pixeltube/adConfig'), cfg).catch((e) => {
+    console.warn('[main.js] ad config publish failed:', e);
+    toast('Ad settings saved on this browser only — database write was refused.');
+  });
+});
 
 function isAdmin() {
   if (!PIXLECT.user) return false;
@@ -675,6 +684,7 @@ function applyData(d) {
   state.audit     = d.moderationAudit || d.audit || {};
   state.admins    = d.admins     || state.admins || {};
   state.comments  = d.comments  || {};
+  applyRemoteAdConfig(d.adConfig);
   const u = (d.users && d.users[state.uid]) || {};
   state.subs     = u.subs     || {};
   state.likes    = u.likes    || {};
@@ -1525,7 +1535,8 @@ function render(force = false) {
      fields, so a database update must not rebuild it either. */
   const isStateful = !force && key === renderedKey &&
     (state.route[0] === 'watch' || state.route[0] === 'minis' || state.route[0] === 'mini' ||
-     state.route[0] === 'game' || state.route[0] === 'create' || hasEmbed(state.route[0]));
+     state.route[0] === 'game' || state.route[0] === 'create' ||
+     (state.route[0] === 'admin' && state.route[1] === 'ads') || hasEmbed(state.route[0]));
   if (isStateful) { syncDynamic(); return; }
   renderedKey = key;
 

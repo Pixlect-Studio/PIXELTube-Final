@@ -55,15 +55,41 @@ export function getAdConfig() {
   return cfg;
 }
 
+/* main.js registers a function that writes the config to Firebase; every
+   save goes through it so all browsers get the change. */
+let adConfigPublisher = null;
+export function setAdConfigPublisher(fn) { adConfigPublisher = fn; }
+function publishAdConfig(cfg) {
+  if (typeof adConfigPublisher !== 'function') return;
+  lastRemoteAdConfig = JSON.stringify(cfg);
+  Promise.resolve(adConfigPublisher(cfg)).catch(e => console.warn('[ads] could not publish config:', e));
+}
+
 export function saveAdConfig(partial) {
   const next = { ...getAdConfig(), ...(partial || {}) };
   try { localStorage.setItem(AD_CONFIG_KEY, JSON.stringify(next)); } catch (e) { console.warn('[ads] could not save config:', e); }
+  publishAdConfig(next);
   return next;
+}
+
+/* The shared copy lives in Firebase at pixeltube/adConfig so every browser
+   plays the same ads. localStorage is only the local cache that getAdConfig()
+   reads synchronously; call this whenever the database copy arrives. */
+let lastRemoteAdConfig = '';
+export function applyRemoteAdConfig(remote) {
+  if (!remote || typeof remote !== 'object') return false;
+  const json = JSON.stringify(remote);
+  if (json === lastRemoteAdConfig) return false;
+  lastRemoteAdConfig = json;
+  try { localStorage.setItem(AD_CONFIG_KEY, json); } catch (_) { }
+  preloadAdSources();
+  return true;
 }
 
 export function resetAdConfig() {
   try { localStorage.removeItem(AD_CONFIG_KEY); } catch (_) { }
   preloaded.clear();
+  publishAdConfig({ ...AD_DEFAULTS });
   return { ...AD_DEFAULTS };
 }
 
@@ -213,7 +239,7 @@ export function viewAdminAds(ctx) {
         <div class="ad-field"><label>Later breaks — max gap</label><input type="number" data-ad-gap-max min="1" max="3600" value="${c.gapMax}"></div>
         <div class="ad-field"><label>Max ad length / failsafe (s)</label><input type="number" data-ad-failsafe min="5" max="120" value="${c.failsafeSeconds}"></div>
       </div>
-      <p class="admin-meta">Timing follows the video's real playback position — pausing the video pauses the countdown. Shorts shorter than the first-break point show the ad mid-clip instead.</p>
+      <p class="admin-meta">Timing counts seconds actually watched across all videos — pausing, seeking, looping Minis or scrolling between them never speeds up the next break.</p>
     </section>
 
     <section class="admin-section">
