@@ -89,6 +89,9 @@ const PIXLECT_TRUSTED_ORIGINS = [
   'http://127.0.0.1:3000'
 ];
 
+// The old js/login.js kept its own copy of the user; it is no longer loaded.
+try { localStorage.removeItem('pixeltube:pixlect_user'); } catch (_) {}
+
 try {
   const raw = localStorage.getItem('pixeltube_pixlect');
   if (raw) PIXLECT.user = JSON.parse(raw);
