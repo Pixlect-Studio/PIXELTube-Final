@@ -166,6 +166,8 @@ async function verifyIdToken(idToken) {
    for the main database, so security rules can trust auth.uid. */
 const PIXLECT_FIREBASE_API_KEY = 'AIzaSyB9LPl448SZoyIkLZZ0czLeHpKH4jv5eS8'; // public web key (account.pixlect-studios.com)
 const DEFAULT_ADMIN_UIDS = ['dSs1Y55uKrcCeaXYLOqI2yco4HL2', 'SqQBVRd7A1aVxllN5XxKbLVGprw1', '67f9CRKuPAUk0dMpAz3TygtfQSW2', 'LnxFnPobLvap8n70EiFy35H2jOJ3', 'OqCW6v05RAQnPGb2gpA20cDSMTf1'];
+// Same username list as the site (js/main.js ADMIN_USERNAMES): the part of a verified email before '@'.
+const DEFAULT_ADMIN_USERNAMES = ['admin14', 'DASHORTSGOD', 'aaraiz.adnan2020', 'tope.gaming14'];
 
 async function pixlectFirebaseToken(request) {
   if (!adminConfigured()) return json(request, { error: 'Database sign-in is not configured (FIREBASE_SERVICE_ACCOUNT missing)' }, 503);
@@ -180,7 +182,10 @@ async function pixlectFirebaseToken(request) {
   if (!user?.localId) return json(request, { error: 'PIXLECT sign-in could not be verified' }, 401);
 
   const adminUids = configValue('ADMIN_UIDS', DEFAULT_ADMIN_UIDS.join(',')).split(',').map(s => s.trim()).filter(Boolean);
-  const claims = adminUids.includes(user.localId) ? { admin: true } : {};
+  const adminNames = configValue('ADMIN_USERNAMES', DEFAULT_ADMIN_USERNAMES.join(',')).split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+  const username = user.email ? user.email.split('@')[0].toLowerCase() : '';
+  const isAdmin = adminUids.includes(user.localId) || (user.emailVerified && adminNames.includes(username));
+  const claims = isAdmin ? { admin: true } : {};
   const customToken = await createCustomToken(user.localId, claims);
   return json(request, {
     ok: true,

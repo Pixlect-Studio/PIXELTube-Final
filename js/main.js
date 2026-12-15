@@ -102,12 +102,21 @@ const ADMIN_UIDS      = ['dSs1Y55uKrcCeaXYLOqI2yco4HL2', 'SqQBVRd7A1aVxllN5XxKbL
 const HARDCODED_ADMIN_UIDS = new Set(ADMIN_UIDS);
 
 /* Ad Manager changes are written to the database so every browser plays them. */
-setAdConfigPublisher((cfg) => {
-  if (state.mode !== 'firebase' || !db || !isAdmin()) return;
-  return set(ref(db, 'pixeltube/adConfig'), cfg).catch((e) => {
+setAdConfigPublisher(async (cfg) => {
+  if (state.mode !== 'firebase' || !db) { toast('Ads not saved to the database — PIXELTube is in offline mode.'); return; }
+  if (!isAdmin()) { toast('Ads not saved — only admins can change ads.'); return; }
+  if (!fbAuth?.currentUser) { toast('Ads not saved — sign out and sign in again so the database knows you are an admin.'); return; }
+  try {
+    // Refresh the session token so a newly granted admin claim is used.
+    await fbAuth.currentUser.getIdToken(true);
+    await set(ref(db, 'pixeltube/adConfig'), JSON.parse(JSON.stringify(cfg)));
+    toast('Ads saved to the database ✓');
+  } catch (e) {
     console.warn('[main.js] ad config publish failed:', e);
-    toast('Ad settings saved on this browser only — database write was refused.');
-  });
+    toast(/permission/i.test(e?.message || '')
+      ? 'Ads not saved — the database refused it. Sign out and back in, then try again.'
+      : 'Ads not saved to the database: ' + (e?.message || e));
+  }
 });
 
 function isAdmin() {
