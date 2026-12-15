@@ -1718,3 +1718,25 @@ body{
 .donate-row{display:flex;flex-wrap:wrap;gap:8px}
 .donate-btn{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:99px;background:linear-gradient(135deg,#f472b6,#fb7185);color:#fff;font-size:13px;font-weight:800}
 .donate-btn:hover{filter:brightness(1.1)}
+
+/* Daily Login Prizes */
+.daily-prize{text-align:center}
+.daily-prize>h2{font-size:30px;font-weight:900;letter-spacing:-.5px;margin:6px 0 4px;padding:0;background:linear-gradient(90deg,#fde047,#f59e0b,#fb7185);-webkit-background-clip:text;background-clip:text;color:transparent}
+.daily-prize .lede{margin:6px 0 18px}
+.daily-prize-burst{display:grid;place-items:center;margin:4px auto 0;width:104px;height:104px;border-radius:50%;background:radial-gradient(circle,rgba(251,191,36,.35),rgba(251,191,36,0) 70%);animation:dpPop .6s cubic-bezier(.2,1.6,.4,1) both}
+.daily-prize-burst .coin-ico{font-size:56px;box-shadow:0 0 30px rgba(251,191,36,.6)}
+.daily-prize-amount{font-size:44px;font-weight:900;color:#fbbf24;line-height:1.1}
+.daily-prize-amount span{font-size:16px;font-weight:800;color:var(--muted)}
+.daily-prize-week{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-bottom:16px}
+.daily-prize-day{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 2px;border-radius:12px;background:var(--surface2);border:1px solid var(--line);opacity:.55}
+.daily-prize-day.claimed{opacity:1;background:rgba(251,191,36,.12);border-color:rgba(251,191,36,.35)}
+.daily-prize-day.today{background:linear-gradient(135deg,#f59e0b,#fb7185);border-color:transparent;color:#fff;transform:scale(1.08);box-shadow:0 6px 20px rgba(245,158,11,.35)}
+.dp-label{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.3px}
+.dp-icon{font-size:18px;font-weight:900}
+.dp-amt{font-size:11px;font-weight:800;color:#fbbf24}
+.daily-prize-day.today .dp-amt{color:#fff}
+.daily-prize-extra{font-size:13.5px;color:var(--muted);margin-bottom:6px}
+.daily-prize-balance{display:flex;align-items:center;justify-content:center;gap:6px;font-size:15px;margin-bottom:14px}
+.daily-prize .form-actions{justify-content:center}
+@keyframes dpPop{from{transform:scale(.3);opacity:0}to{transform:scale(1);opacity:1}}
+@media (max-width:480px){.daily-prize-week{gap:4px}.dp-label{font-size:9.5px}.daily-prize-amount{font-size:36px}}

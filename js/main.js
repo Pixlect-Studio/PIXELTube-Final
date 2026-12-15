@@ -26,7 +26,7 @@ import {
   initCoins, reconcileCoins, addonBytes, boostedVideos, balance as coinBalance,
   viewAddons, viewTransactions, handleCoinsClick, overageQuote, buyOverage, payForEmbed, EMBED_COST, COIN_NAME,
   activeVideoAds, recordAdImpression, refundEmbed
-} from './coins.js?v=4';
+} from './coins.js?v=5';
 
 import {
   promptReportVideo, promptGuidelines,

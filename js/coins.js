@@ -125,6 +125,12 @@ async function coinsApi(path, body = {}) {
 
 function announce(granted) {
   if (!granted?.length) return;
+  const isLogin = r => String(r.key || '').startsWith('login_') || r.reason === 'Daily login';
+  const login = granted.find(isLogin);
+  if (login) {
+    showDailyPrize(login, granted.filter(r => !isLogin(r)));
+    return;
+  }
   const total = granted.reduce((t, r) => t + (Number(r.amount) || 0), 0);
   ctx.toast(granted.length === 1 ? `+${total} ${COIN_NAME} · ${granted[0].reason}` : `+${total} ${COIN_NAME} for ${granted.length} rewards`);
 }
@@ -143,6 +149,49 @@ function myStats(u) {
   }
   const ads = vids.reduce((t, v) => t + (Number(ctx.state.adImpressions?.[v.id]) || 0), 0);
   return { vids, posted, views, subs, ads };
+}
+
+/* ---------------- Daily Login Prizes ---------------- */
+const shiftDay = (key, days) => new Date(Date.parse(key + 'T00:00:00Z') + days * DAY_MS).toISOString().slice(0, 10);
+
+/** Days in a row (ending today) with a claimed login reward. */
+function loginStreak(earned, today) {
+  let n = 0;
+  for (let d = today; earned['login_' + d] || d === today; d = shiftDay(d, -1)) n++;
+  return n;
+}
+
+/** The big once-a-day box shown when the backend pays the daily login reward. */
+function showDailyPrize(login, others) {
+  // Never cover another dialog (terms, uploads…); wait until the screen is clear.
+  const root = document.getElementById('modalRoot');
+  if (root && root.innerHTML.trim()) { setTimeout(() => showDailyPrize(login, others), 1000); return; }
+  const today = dayKey();
+  const earned = wallet().earned || {};
+  const streak = loginStreak(earned, today);
+  const extra = others.reduce((t, r) => t + (Number(r.amount) || 0), 0);
+  const days = Array.from({ length: 7 }, (_, i) => shiftDay(today, i - 6));
+  const label = d => new Date(Date.parse(d + 'T00:00:00Z')).toLocaleDateString(undefined, { weekday: 'short', timeZone: 'UTC' });
+  ctx.openModal(`
+    <div class="daily-prize">
+      <div class="daily-prize-burst" aria-hidden="true">${coinIcon}</div>
+      <h2>Daily Login Prizes</h2>
+      <p class="daily-prize-amount">+${fmt(Number(login.amount) || EARN.login)} <span>${COIN_NAME}</span></p>
+      <p class="lede">Thanks for coming back! ${streak > 1 ? `You're on a <b>${streak}-day streak</b> 🔥` : 'Come back tomorrow to start a streak 🔥'}</p>
+      <div class="daily-prize-week">
+        ${days.map(d => {
+          const isToday = d === today;
+          const got = isToday || !!earned['login_' + d];
+          return `<div class="daily-prize-day${got ? ' claimed' : ''}${isToday ? ' today' : ''}">
+            <span class="dp-label">${isToday ? 'Today' : esc(label(d))}</span>
+            <span class="dp-icon">${got ? '✓' : '·'}</span>
+            <span class="dp-amt">+${EARN.login}</span></div>`;
+        }).join('')}
+      </div>
+      ${extra ? `<p class="daily-prize-extra">Plus <b>+${fmt(extra)}</b> from ${others.length} other reward${others.length === 1 ? '' : 's'}</p>` : ''}
+      <p class="daily-prize-balance">Balance: ${coinIcon} <b>${fmt(balance() + (earned['login_' + today] ? 0 : (Number(login.amount) || 0) + extra))}</b></p>
+      <div class="form-actions"><a class="btn-secondary" href="#/addons" data-coins-cancel>Spend coins</a><button class="btn-primary" type="button" data-coins-cancel>Collect</button></div>
+    </div>`);
 }
 
 export function progress(u = uid()) {

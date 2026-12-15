@@ -66,7 +66,7 @@ function grantInto(wallet, rewards) {
   for (const r of rewards) {
     if (earned[r.key]) continue;
     earned[r.key] = { amount: r.amount, reason: r.reason, at };
-    granted.push({ amount: r.amount, reason: r.reason });
+    granted.push({ key: r.key, amount: r.amount, reason: r.reason });
   }
   return granted;
 }
