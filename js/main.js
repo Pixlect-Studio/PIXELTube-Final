@@ -1630,7 +1630,6 @@ function renderSidebar() {
     <a class="nav ${page === 'liked' ? 'active' : ''}" href="#/liked">${ICONS.like} Liked <span class="count">${likeCount || ''}</span></a>
     <a class="nav ${page === 'downloads' ? 'active' : ''}" href="#/downloads">↓ Downloads <span class="count">${offlineDownloads().length || ''}</span></a>
     ${!navigator.onLine ? `<a class="nav ${page === 'game' ? 'active' : ''}" href="#/game">${ICONS.game} Game <span class="count">NO WIFI</span></a>` : ''}
-    <a class="nav pro-upgrade ${page === 'pro' ? 'active' : ''}" href="#/pro">✦ Upgrade</a>
     <a class="nav ${page === 'addons' ? 'active' : ''}" href="#/addons" title="${COIN_NAME}"><span class="coin-ico" aria-hidden="true">◉</span> Add-Ons ${PIXLECT.user ? `<span class="count coin-count">${fmt(coinBalance())}</span>` : ''}</a>
     <a class="nav ${page === 'transactions' ? 'active' : ''}" href="#/transactions">⇄ Transactions</a>
     <a class="nav ${page === 'create' ? 'active' : ''}" href="#/create">${ICONS.create} Create</a>
@@ -1714,7 +1713,6 @@ function render(force = false) {
   else if (page === 'subs')      view.innerHTML = viewSubs(CTX);
   else if (page === 'liked')     view.innerHTML = viewLiked(CTX);
   else if (page === 'downloads') view.innerHTML = viewDownloads(CTX);
-  else if (page === 'pro')       view.innerHTML = viewPro();
   else if (page === 'create')    { view.innerHTML = viewCreate(); setupCreateForm(); }
   else if (page === 'watch')     { view.innerHTML = viewWatch(CTX, arg); subscribeComments(arg); setupCommentForm(CTX, arg); hydrateVideosInView(view); }
   else if (page === 'channel')   view.innerHTML = viewChannel(CTX, arg);
@@ -1905,10 +1903,6 @@ function viewPlaylists(ctx) {
   if (!PIXLECT.user) return emptyState('🎵', 'Sign in to use playlists', 'Playlists let you group videos and watch them in sequence.', `<button class="btn-primary" onclick="window.dispatchEvent(new Event('pixeltube:signin'))" type="button">Sign in with PIXLECT</button>`);
   const pls = playlistsOfUser();
   return `<div class="page-head"><h1>Your playlists</h1><p>${pls.length} playlist${pls.length === 1 ? '' : 's'}</p><button class="btn-primary" id="newPlaylistBtn" type="button" style="margin-left:auto">+ New playlist</button></div>${pls.length ? `<div class="grid">${pls.map(pl => { const vids = playlistVideos(pl.id); return `<a class="card" href="#/playlist/${esc(pl.id)}"><div class="thumb" style="background:linear-gradient(135deg,var(--accent),var(--accent2));display:grid;place-items:center"><svg viewBox="0 0 24 24" width="52" height="52" fill="rgba(255,255,255,.9)"><path d="M3 6h13v2H3zm0 5h13v2H3zm0 5h9v2H3zm14-1v6l5-3z"/></svg><span class="dur">${vids.length} video${vids.length === 1 ? '' : 's'}</span></div><div class="info"><div style="min-width:0"><h3>${esc(pl.name)}</h3><div class="sub">${vids.length ? 'Updated ' + esc(timeAgo(pl.updatedAt || pl.createdAt)) : 'Empty playlist'}</div></div></div></a>`; }).join('')}</div>` : emptyState('🎵', 'No playlists yet', 'Create your first playlist to organize videos.', '')}`;
-}
-
-function viewPro() {
-  return `<section class="pro-page"><div class="pro-hero"><div class="pro-badge">✦ PIXELTube PRO</div><h1>More ways to watch.</h1><p>Get more out of every video with PIXELTube Pro.</p><div class="pro-price"><strong>$5</strong><span>/ month</span></div><button class="btn-primary pro-coming-soon" type="button" disabled>Coming Soon</button></div><div class="pro-features"><article class="pro-feature"><div class="pro-feature-icon">▣</div><h2>Bunny-powered 1080p playback</h2><p>Watch supported videos in Full HD with Bunny’s embedded video player.</p></article><article class="pro-feature"><div class="pro-feature-icon">↓</div><h2>Up to 10 GB of downloads</h2><p>Keep more videos available for offline viewing.</p></article><article class="pro-feature"><div class="pro-feature-icon">◇</div><h2>HEVC encoding</h2><p>Enjoy efficient video encoding where supported.</p></article></div><p class="pro-note">PIXELTube Pro is not available to purchase yet. No account or payment is needed to view this page.</p></section>`;
 }
 
 function viewDatabase(ctx) {
