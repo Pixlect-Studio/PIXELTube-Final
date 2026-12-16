@@ -51,7 +51,6 @@ export function viewAdmin(ctx, sub) {
     case 'embed':     return viewAdminEmbed(ctx);
     case 'suspended': return viewAdminSuspended(ctx);
     case 'users':     return viewAdminUsers(ctx);
-    case 'recover':   return viewAdminRecover(ctx);
     case 'database':  return viewAdminDatabase(ctx);
     case 'search':    return viewAdminSearch(ctx);
     default:          return viewAdminReports(ctx);
@@ -84,8 +83,7 @@ function adminWrap(ctx, active, contentHTML) {
     { id: 'admins',    label: 'Admins',          href: '#/admin/admins',    count: adminCount },
     { id: 'embed',     label: 'Embed Support',   href: '#/admin/embed' },
     { id: 'suspended', label: 'Suspended',       href: '#/admin/suspended', count: suspended },
-    { id: 'users',     label: 'All channels',    href: '#/admin/users' },
-    { id: 'recover',   label: 'Recover',         href: '#/admin/recover' }
+    { id: 'users',     label: 'All channels',    href: '#/admin/users' }
   ];
 
   return `${newsBanner}
@@ -279,21 +277,6 @@ function viewAdminUsers(ctx) {
   `;
   }).join('');
   return adminWrap(ctx, 'users', `<div class="admin-head"><h1>All channels</h1></div><section class="admin-section">${rows}</section>`);
-}
-
-function viewAdminRecover(ctx) {
-  return adminWrap(ctx, 'recover', `
-    <div class="admin-head"><h1>Recover</h1></div>
-    <section class="admin-section">
-      <form data-admin-recover-form>
-        <label for="adminRecoverUid">PIXLECT UID</label>
-        <div class="admin-actions">
-          <input id="adminRecoverUid" name="uid" type="text" autocomplete="off" placeholder="Enter UID" required>
-          <button class="btn-primary" type="submit">Recover</button>
-        </div>
-      </form>
-    </section>
-  `);
 }
 
 function viewAdminDatabase(ctx) {

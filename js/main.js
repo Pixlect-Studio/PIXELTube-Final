@@ -33,7 +33,7 @@ import {
   canCurrentUserUpload, hasAcceptedGuidelines,
   suspendChannel, unsuspendChannel, isUserSuspended, isChannelSuspended, getChannelSuspensionInfo,
   viewAdmin, isAdminUser, viewModerationInbox
-} from './sec.js?v=32';
+} from './sec.js?v=33';
 
 import { viewStudio } from './studio.js';
 import { viewPrivacy, viewTerms, viewGuidelines } from './legal.js?v=2';

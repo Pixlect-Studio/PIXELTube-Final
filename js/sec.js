@@ -415,6 +415,7 @@ export function viewAdmin(ctx, sub, detail = '') {
     case 'admins':    return viewAdminAdmins(ctx);
     case 'videos':    return viewAdminVideos(ctx);
     case 'users':     return viewAdminUsers(ctx);
+    case 'recover':   return viewAdminRecover(ctx);
     case 'search':    return viewAdminSearch(ctx);
     case 'review':    return viewAdminReview(ctx);
     case 'appeals':   return viewAdminAppeals(ctx);
@@ -436,6 +437,7 @@ function adminWrap(ctx, active, contentHTML) {
     { id: 'suspended', label: 'Suspended',    href: '#/admin/suspended', count: suspended },
     { id: 'videos',    label: 'All videos',   href: '#/admin/videos' },
     { id: 'search',    label: 'Find channel / video', href: '#/admin/search' },
+    { id: 'recover',   label: 'Recover',      href: '#/admin/recover' },
     { id: 'review',    label: 'Review queue', href: '#/admin/review', count: reviewCount },
     { id: 'qvids',     label: 'QVids', href: '#/admin/qvids', count: reviewCount },
     { id: 'appeals',   label: 'Appeals', href: '#/admin/appeals', count: appealCount },
@@ -750,6 +752,21 @@ function viewAdminSearch(ctx) {
 
 function viewAdminUsers(ctx) {
   return adminWrap(ctx, 'search', `<div class="admin-head"><h1>Channel Admin</h1><p>Channel directories are not shown by default. Search for the exact channel, then open its private admin panel.</p><a class="btn-primary" href="#/admin/search">Search channels →</a></div>`);
+}
+
+function viewAdminRecover(ctx) {
+  return adminWrap(ctx, 'recover', `
+    <div class="admin-head"><h1>Recover</h1></div>
+    <section class="admin-section">
+      <form data-admin-recover-form>
+        <label for="adminRecoverUid">PIXLECT UID</label>
+        <div class="admin-actions">
+          <input id="adminRecoverUid" name="uid" type="text" maxlength="128" autocomplete="off" placeholder="Enter UID" required>
+          <button class="btn-primary" type="submit">Recover</button>
+        </div>
+      </form>
+    </section>
+  `);
 }
 
 /* ============================================================
