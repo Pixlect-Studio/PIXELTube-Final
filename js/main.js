@@ -2865,11 +2865,17 @@ async function recoverPrimaryOwner(rawUid) {
   const cid = `pl_${targetUid}`;
   const channel = state.channels[cid];
   if (!channel) { toast('No primary channel was found for that UID'); return; }
-  if (channel.ownerUid === targetUid) { toast('This account already owns its primary channel'); return; }
 
+  const account = state.users[`pl_${targetUid}`] || {};
   const attachedVideos = Object.entries(state.videos || {}).filter(([, video]) => video?.channelId === cid);
+  const alreadyLinked = channel.ownerUid === targetUid
+    && account.channels?.[cid]
+    && account.activeChannel === cid
+    && attachedVideos.every(([, video]) => video?.createdBy === targetUid);
+  if (alreadyLinked) { toast('This account already owns and is linked to its primary channel'); return; }
+
   const targetName = String(channel.name || state.users[`pl_${targetUid}`]?.profile?.username || 'User').trim().slice(0, 60) || 'User';
-  if (!confirm(`Recover "${channel.name || cid}" to PIXLECT UID ${targetUid}? This updates channel ownership and assigns its ${attachedVideos.length} attached video(s) to that account.`)) return;
+  if (!confirm(`Recover or relink "${channel.name || cid}" to PIXLECT UID ${targetUid}? This updates channel ownership and assigns its ${attachedVideos.length} attached video(s) to that account.`)) return;
 
   try {
     const now = Date.now();
@@ -2900,7 +2906,7 @@ async function recoverPrimaryOwner(rawUid) {
       await writeModerationAudit(CTX, 'channel-owner-recovered', 'channel', cid,
         `Recovered to PIXLECT UID ${targetUid}`, `Previous owner UID: ${channel.ownerUid}; videos reassigned: ${attachedVideos.length}`);
     } catch (_) {}
-    toast(`Channel recovered to ${targetName}`);
+    toast(`Channel linked to PIXLECT UID ${targetUid} (${targetName})`);
     renderTopbar(); renderSidebar(); render(true);
   } catch (error) {
     toast('Could not recover account: ' + (error?.message || 'database error'));
