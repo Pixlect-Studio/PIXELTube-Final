@@ -3084,6 +3084,60 @@ document.addEventListener('click', async (e) => {
     const next={...thread,closed:true,closedAt:Date.now(),closedBy:PIXLECT.user?.username||'admin',updatedAt:Date.now()};
     adminPersistRecord('channel',cid,{moderationInbox:{...(ch.moderationInbox||{}),[tid]:next}}).then(ok=>{if(ok){toast('Conversation closed');render(true);}});return;
   }
+  if (action === 'admin-recover-primary-owner') {
+    e.preventDefault();
+    if (!isAdmin()) { toast('Admin only'); return; }
+    const cid = el.dataset.cid;
+    const channel = state.channels[cid];
+    const targetUid = cid?.startsWith('pl_') ? cid.slice(3) : '';
+    if (!channel || !targetUid || cid !== `pl_${targetUid}` || channel.ownerUid === targetUid) {
+      toast('This primary channel does not need ownership recovery');
+      return;
+    }
+    if (state.mode !== 'firebase' || !db) { toast('Account recovery requires the live database'); return; }
+
+    const attachedVideos = Object.entries(state.videos || {}).filter(([, video]) => video?.channelId === cid);
+    const targetName = String(channel.name || state.users[`pl_${targetUid}`]?.profile?.username || 'User').trim().slice(0, 60) || 'User';
+    if (!confirm(`Recover "${channel.name || cid}" to PIXLECT UID ${targetUid}? This updates channel ownership and assigns its ${attachedVideos.length} attached video(s) to that account.`)) return;
+
+    (async () => {
+      try {
+        const now = Date.now();
+        const updates = {
+          [`pixeltube/channels/${cid}/ownerUid`]: targetUid,
+          [`pixeltube/channels/${cid}/ownerUsername`]: targetName,
+          [`pixeltube/users/pl_${targetUid}/channels/${cid}`]: true,
+          [`pixeltube/users/pl_${targetUid}/activeChannel`]: cid,
+          [`pixeltube/users/pl_${targetUid}/profile`]: { username: targetName, updatedAt: now }
+        };
+        attachedVideos.forEach(([vid]) => {
+          updates[`pixeltube/videos/${vid}/createdBy`] = targetUid;
+        });
+        await update(ref(db), updates);
+
+        if (lastData) {
+          lastData.channels[cid] = { ...channel, ownerUid: targetUid, ownerUsername: targetName };
+          lastData.users = lastData.users || {};
+          const user = lastData.users[`pl_${targetUid}`] || (lastData.users[`pl_${targetUid}`] = {});
+          user.channels = { ...(user.channels || {}), [cid]: true };
+          user.activeChannel = cid;
+          user.profile = { username: targetName, updatedAt: now };
+          attachedVideos.forEach(([vid, video]) => { video.createdBy = targetUid; });
+          applyData(lastData);
+        }
+        try {
+          const { writeModerationAudit } = await import('./sec.js?v=32');
+          await writeModerationAudit(CTX, 'channel-owner-recovered', 'channel', cid,
+            `Recovered to PIXLECT UID ${targetUid}`, `Previous owner UID: ${channel.ownerUid}; videos reassigned: ${attachedVideos.length}`);
+        } catch (_) {}
+        toast(`Channel recovered to ${targetName}`);
+        renderTopbar(); renderSidebar(); render(true);
+      } catch (error) {
+        toast('Could not recover account: ' + (error?.message || 'database error'));
+      }
+    })();
+    return;
+  }
   if (action === 'admin-channel-delete') {
     e.preventDefault(); const cid=el.dataset.cid, ch=state.channels[cid]; if(!ch||!isAdmin())return;
     const ownedVideos=Object.values(state.videos||{}).filter(v=>v.channelId===cid);

@@ -258,19 +258,24 @@ function viewAdminSuspended(ctx) {
 }
 
 function viewAdminUsers(ctx) {
-  const channels = Object.values(ctx.state.channels || {}).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-  const rows = channels.map(c => `
+  const channels = Object.entries(ctx.state.channels || {}).sort(([, a], [, b]) => (b.createdAt || 0) - (a.createdAt || 0));
+  const rows = channels.map(([cid, c]) => {
+    const expectedUid = cid.startsWith('pl_') ? cid.slice(3) : '';
+    const needsRecovery = expectedUid && c.ownerUid !== expectedUid;
+    return `
     <div class="admin-row">
       ${avatarHTML(c, 'lg')}
       <div class="admin-info">
         <div class="admin-title">${esc(c.name)}</div>
-        <div class="admin-meta">${esc(c.handle || '')} · ${fmt(ctx.subsOf(c.id))} subs</div>
+        <div class="admin-meta">${esc(c.handle || '')} · ${fmt(ctx.subsOf(cid))} subs</div>
       </div>
       <div class="admin-actions">
-        <a class="btn-secondary" href="#/channel/${esc(c.id)}" target="_blank">View</a>
+        <a class="btn-secondary" href="#/channel/${esc(cid)}" target="_blank">View</a>
+        ${needsRecovery ? `<button class="btn-secondary" data-action="admin-recover-primary-owner" data-cid="${esc(cid)}" type="button">Recover to UID ${esc(expectedUid)}</button>` : ''}
       </div>
     </div>
-  `).join('');
+  `;
+  }).join('');
   return adminWrap(ctx, 'users', `<div class="admin-head"><h1>All channels</h1></div><section class="admin-section">${rows}</section>`);
 }
 
@@ -318,6 +323,7 @@ function viewAdminDatabase(ctx) {
 
 function viewAdminSearch(ctx) {
   return adminWrap(ctx, 'search', `<div class="admin-head"><h1>Search</h1><p>Use the main site search.</p></div>`);
+}
 
   setTimeout(() => {
   const banner = document.getElementById('adminNewsBanner');
