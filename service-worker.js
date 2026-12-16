@@ -4,8 +4,8 @@
      without a network
    - keeps the offline video download range handler
 */
-const CACHE_NAME = 'pixeltube-app-js-v41';
-const SHELL_CACHE = 'pixeltube-shell-v41';
+const CACHE_NAME = 'pixeltube-app-js-v42';
+const SHELL_CACHE = 'pixeltube-shell-v42';
 
 /* Config scripts must never be served from the cache without revalidating.
    firebase-configs.js used to be stored cache-first, so a rotated Firebase
@@ -17,7 +17,7 @@ const LIVE_SCRIPTS = new Set([
 ]);
 
 const APP_SCRIPTS = [
-  './js/main.js?v=132',
+  './js/main.js?v=133',
   './js/helpers.js',
   './js/storage.js?v=108',
   './js/firebase-configs.js',
@@ -25,7 +25,7 @@ const APP_SCRIPTS = [
   './js/boot.js?v=105',
   './js/boot-cinema.js?v=101',
   './js/channel.js?v=2',
-  './js/sec.js?v=32',
+  './js/sec.js?v=33',
   './js/studio.js',
   './js/legal.js',
   './js/offline.js?v=2',
