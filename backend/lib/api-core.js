@@ -187,10 +187,12 @@ async function pixlectFirebaseToken(request) {
   const isAdmin = adminUids.includes(user.localId) || (user.emailVerified && adminNames.includes(username));
   const claims = isAdmin ? { admin: true } : {};
   const customToken = await createCustomToken(user.localId, claims);
+  const displayName = String(user.displayName || '').trim();
+  const accountUsername = displayName || (user.email ? user.email.split('@')[0] : 'user');
   return json(request, {
     ok: true,
     customToken,
-    user: { uid: user.localId, email: user.email || '', username: user.email ? user.email.split('@')[0] : 'user' }
+    user: { uid: user.localId, email: user.email || '', username: accountUsername, displayName }
   });
 }
 

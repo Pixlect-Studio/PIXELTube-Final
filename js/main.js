@@ -169,6 +169,46 @@ function pixlectSignOut() {
   toast('Signed out');
 }
 
+async function persistPixlectProfile(uid, proposedName, explicitName = '') {
+  const userPath = `pixeltube/users/pl_${uid}`;
+  let savedProfile = null;
+  let ownedChannel = null;
+
+  if (state.mode === 'firebase' && db) {
+    try {
+      const profileSnap = await get(ref(db, `${userPath}/profile`));
+      savedProfile = profileSnap.val();
+      if (!savedProfile?.username) {
+        const channelSnap = await get(ref(db, `pixeltube/channels/pl_${uid}`));
+        const channel = channelSnap.val();
+        if (channel?.ownerUid === uid) ownedChannel = channel;
+      }
+    } catch (e) {
+      console.warn('[pixlect] profile lookup failed:', e?.message || e);
+    }
+  } else if (state.mode === 'local' && localDB) {
+    const userData = localDB.users[`pl_${uid}`] || {};
+    savedProfile = userData.profile;
+    const channel = localDB.channels[`pl_${uid}`];
+    if (channel?.ownerUid === uid) ownedChannel = channel;
+  }
+
+  const username = String(
+    explicitName || savedProfile?.username || ownedChannel?.ownerUsername || proposedName || 'user'
+  ).trim().slice(0, 60) || 'user';
+  const profile = { username, updatedAt: Date.now() };
+
+  if (state.mode === 'firebase' && db) {
+    try { await set(ref(db, `${userPath}/profile`), profile); }
+    catch (e) { console.warn('[pixlect] profile save failed:', e?.message || e); }
+  } else if (state.mode === 'local' && localDB) {
+    const userData = localDB.users[`pl_${uid}`] || (localDB.users[`pl_${uid}`] = {});
+    userData.profile = profile;
+    persistLocal();
+  }
+  return username;
+}
+
 async function handlePixlectMessage(d) {
   if (!d || typeof d !== 'object') return false;
   let user = null;
@@ -203,6 +243,13 @@ async function handlePixlectMessage(d) {
       if (!fbAuth) throw new Error('database not ready');
       const cred = await signInWithCustomToken(fbAuth, out.customToken);
       if (cred.user.uid !== clean.uid) throw new Error('account mismatch');
+      const displayName = String(out.user?.displayName || '').trim();
+      const popupName = clean.username !== out.user?.username ? clean.username : '';
+      clean.username = await persistPixlectProfile(
+        clean.uid,
+        out.user?.username || clean.username,
+        displayName || popupName
+      );
     } catch (e) {
       console.warn('[pixlect] database sign-in failed:', e);
       toast('Sign-in failed: ' + (e?.message || e));
