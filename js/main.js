@@ -2856,26 +2856,30 @@ Spend ${cost} ${COIN_NAME} to add ${gb} GB and publish?`)) return;
 /* ============================================================
    GLOBAL EVENTS
    ============================================================ */
-async function recoverPrimaryOwner(rawUid) {
+async function recoverPrimaryOwner(rawSourceUid, rawTargetUid) {
   if (!isAdmin()) { toast('Admin only'); return; }
   if (state.mode !== 'firebase' || !db) { toast('Account recovery requires the live database'); return; }
 
-  const targetUid = String(rawUid || '').trim().replace(/^pl_/, '');
-  if (!/^[A-Za-z0-9_-]{1,128}$/.test(targetUid)) { toast('Enter a valid PIXLECT UID'); return; }
-  const cid = `pl_${targetUid}`;
+  const sourceUid = String(rawSourceUid || '').trim().replace(/^pl_/, '');
+  const targetUid = String(rawTargetUid || '').trim().replace(/^pl_/, '');
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(sourceUid)) { toast('Enter a valid source account UID'); return; }
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(targetUid)) { toast('Enter a valid destination account UID'); return; }
+  const cid = `pl_${sourceUid}`;
   const channel = state.channels[cid];
   if (!channel) { toast('No primary channel was found for that UID'); return; }
 
-  const account = state.users[`pl_${targetUid}`] || {};
+  const previousOwnerUid = String(channel.ownerUid || '').replace(/^pl_/, '');
+  const targetAccount = state.users[`pl_${targetUid}`] || {};
+  const detachedUids = new Set([sourceUid, previousOwnerUid].filter(uid => uid && uid !== targetUid));
   const attachedVideos = Object.entries(state.videos || {}).filter(([, video]) => video?.channelId === cid);
   const alreadyLinked = channel.ownerUid === targetUid
-    && account.channels?.[cid]
-    && account.activeChannel === cid
+    && targetAccount.channels?.[cid]
+    && [...detachedUids].every(uid => !state.users[`pl_${uid}`]?.channels?.[cid])
     && attachedVideos.every(([, video]) => video?.createdBy === targetUid);
-  if (alreadyLinked) { toast('This account already owns and is linked to its primary channel'); return; }
+  if (alreadyLinked) { toast('This channel is already linked to the destination account'); return; }
 
-  const targetName = String(channel.name || state.users[`pl_${targetUid}`]?.profile?.username || 'User').trim().slice(0, 60) || 'User';
-  if (!confirm(`Recover or relink "${channel.name || cid}" to PIXLECT UID ${targetUid}? This updates channel ownership and assigns its ${attachedVideos.length} attached video(s) to that account.`)) return;
+  const targetName = String(targetAccount.profile?.username || (PIXLECT.user?.uid === targetUid ? PIXLECT.user.username : '') || 'User').trim().slice(0, 60) || 'User';
+  if (!confirm(`Transfer primary channel "${channel.name || cid}" from UID ${sourceUid} to PIXLECT UID ${targetUid}? Its ${attachedVideos.length} attached video(s) will also be assigned to the destination account.`)) return;
 
   try {
     const now = Date.now();
@@ -2883,9 +2887,21 @@ async function recoverPrimaryOwner(rawUid) {
       [`pixeltube/channels/${cid}/ownerUid`]: targetUid,
       [`pixeltube/channels/${cid}/ownerUsername`]: targetName,
       [`pixeltube/users/pl_${targetUid}/channels/${cid}`]: true,
-      [`pixeltube/users/pl_${targetUid}/activeChannel`]: cid,
-      [`pixeltube/users/pl_${targetUid}/profile`]: { username: targetName, updatedAt: now }
     };
+    for (const detachedUid of detachedUids) {
+      const detachedAccount = state.users[`pl_${detachedUid}`] || {};
+      updates[`pixeltube/users/pl_${detachedUid}/channels/${cid}`] = null;
+      if (detachedAccount.activeChannel === cid) {
+        const remainingChannel = Object.keys(detachedAccount.channels || {}).find(id => id !== cid && state.channels[id]);
+        updates[`pixeltube/users/pl_${detachedUid}/activeChannel`] = remainingChannel || null;
+      }
+    }
+    if (!targetAccount.activeChannel || !state.channels[targetAccount.activeChannel]) {
+      updates[`pixeltube/users/pl_${targetUid}/activeChannel`] = cid;
+    }
+    if (!targetAccount.profile?.username && targetName !== 'User') {
+      updates[`pixeltube/users/pl_${targetUid}/profile`] = { username: targetName, updatedAt: now };
+    }
     attachedVideos.forEach(([vid]) => {
       updates[`pixeltube/videos/${vid}/createdBy`] = targetUid;
     });
@@ -2894,19 +2910,29 @@ async function recoverPrimaryOwner(rawUid) {
     if (lastData) {
       lastData.channels[cid] = { ...channel, ownerUid: targetUid, ownerUsername: targetName };
       lastData.users = lastData.users || {};
-      const user = lastData.users[`pl_${targetUid}`] || (lastData.users[`pl_${targetUid}`] = {});
-      user.channels = { ...(user.channels || {}), [cid]: true };
-      user.activeChannel = cid;
-      user.profile = { username: targetName, updatedAt: now };
+      const target = lastData.users[`pl_${targetUid}`] || (lastData.users[`pl_${targetUid}`] = {});
+      target.channels = { ...(target.channels || {}), [cid]: true };
+      for (const detachedUid of detachedUids) {
+        const detached = lastData.users[`pl_${detachedUid}`] || (lastData.users[`pl_${detachedUid}`] = {});
+        detached.channels = { ...(detached.channels || {}) };
+        delete detached.channels[cid];
+        if (detached.activeChannel === cid) {
+          detached.activeChannel = Object.keys(detached.channels).find(id => state.channels[id]) || null;
+        }
+      }
+      if (!target.activeChannel || !state.channels[target.activeChannel]) target.activeChannel = cid;
+      if (!target.profile?.username && targetName !== 'User') {
+        target.profile = { username: targetName, updatedAt: now };
+      }
       attachedVideos.forEach(([vid, video]) => { video.createdBy = targetUid; });
       applyData(lastData);
     }
     try {
       const { writeModerationAudit } = await import('./sec.js?v=32');
       await writeModerationAudit(CTX, 'channel-owner-recovered', 'channel', cid,
-        `Recovered to PIXLECT UID ${targetUid}`, `Previous owner UID: ${channel.ownerUid}; videos reassigned: ${attachedVideos.length}`);
+        `Transferred to PIXLECT UID ${targetUid}`, `Previous owner UID: ${channel.ownerUid}; videos reassigned: ${attachedVideos.length}`);
     } catch (_) {}
-    toast(`Channel linked to PIXLECT UID ${targetUid} (${targetName})`);
+    toast(`Channel transferred to PIXLECT UID ${targetUid}${targetName !== 'User' ? ` (${targetName})` : ''}`);
     renderTopbar(); renderSidebar(); render(true);
   } catch (error) {
     toast('Could not recover account: ' + (error?.message || 'database error'));
@@ -2919,7 +2945,7 @@ document.addEventListener('submit', (e) => {
   const form = e.target.closest('[data-admin-recover-form]');
   if (!form) return;
   e.preventDefault();
-  recoverPrimaryOwner(form.elements.uid.value);
+  recoverPrimaryOwner(form.elements.sourceUid.value, form.elements.targetUid.value);
 });
 
 document.addEventListener('click', async (e) => {
@@ -3151,8 +3177,8 @@ document.addEventListener('click', async (e) => {
   if (action === 'admin-recover-primary-owner') {
     e.preventDefault();
     const cid = el.dataset.cid;
-    const targetUid = cid?.startsWith('pl_') ? cid.slice(3) : '';
-    recoverPrimaryOwner(targetUid);
+    const sourceUid = cid?.startsWith('pl_') ? cid.slice(3) : '';
+    recoverPrimaryOwner(sourceUid, PIXLECT.user?.uid);
     return;
   }
   if (action === 'admin-channel-delete') {

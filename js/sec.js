@@ -759,9 +759,13 @@ function viewAdminRecover(ctx) {
     <div class="admin-head"><h1>Recover</h1></div>
     <section class="admin-section">
       <form data-admin-recover-form>
-        <label for="adminRecoverUid">Transfer to whose account? (PIXLECT UID)</label>
+        <label for="adminRecoverSourceUid">Account UID to recover (primary channel)</label>
         <div class="admin-actions">
-          <input id="adminRecoverUid" name="uid" type="text" maxlength="128" autocomplete="off" placeholder="Enter destination UID" required>
+          <input id="adminRecoverSourceUid" name="sourceUid" type="text" maxlength="128" autocomplete="off" placeholder="Enter source account UID" required>
+        </div>
+        <label for="adminRecoverTargetUid">Transfer to whose account? (PIXLECT UID)</label>
+        <div class="admin-actions">
+          <input id="adminRecoverTargetUid" name="targetUid" type="text" maxlength="128" autocomplete="off" placeholder="Enter destination UID" value="${esc(ctx.PIXLECT.user?.uid || '')}" required>
           <button class="btn-primary" type="submit">Recover</button>
         </div>
       </form>
